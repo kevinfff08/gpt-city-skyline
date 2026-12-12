@@ -1,0 +1,189 @@
+import { N, COUNT, X, Z, frontage, neighbors, isRoad, zones, coverage, water, clamp, hash } from './world.js'
+
+class MinHeap {
+  a=[]
+  push(node,cost) {
+    let k=this.a.length
+    while(k>0) {
+      const p=(k-1)>>1
+      if(this.a[p].cost<=cost)break
+      this.a[k]=this.a[p];k=p
+    }
+    this.a[k]={node,cost}
+  }
+  pop(){
+    const a=this.a, first=a[0],tail=a.pop()
+    if(a.length) {
+      let k=0
+      while(k*2+1<a.length){
+        let j=k*2+1
+        if(j+1<a.length && a[j+1].cost<a[j].cost)j++
+        if(a[j].cost>=tail.cost)break
+        a[k]=a[j];k=j
+      }
+      a[k]=tail
+    }
+    return first
+  }
+}
+
+// Shared weighted road graph for access, multi-source coverage and trip routing.
+export class Network {
+  constructor(city) {
+    this.city=city
+    const tiles=city.tiles
+    this.adj=Array(COUNT)
+    this.component=new Int32Array(COUNT).fill(-1)
+    this.roads=[]; this.props=[]; this.lots=[]
+    this.groups=[]
+    this.load=new Float32Array(COUNT)
+    this.flow=new Float32Array(COUNT)
+    this.access=new Int32Array(COUNT).fill(-1)
+    this.pollution=new Float32Array(COUNT)
+    this.cover={}
+    for(let i=0;i<COUNT;i++) if(tiles[i]) {
+      const type=tiles[i].type
+      if(isRoad(tiles[i])) {
+        this.adj[i]=neighbors[i].filter(j=>isRoad(tiles[j]))
+        this.roads.push(i)
+      } else {
+        this.props.push(i)
+        if(zones.includes(type)) this.lots.push(i)
+        this.access[i]=frontage(i,tiles)
+      }
+    }
+    for(const start of this.roads){
+      if(this.component[start]>=0)continue
+      let id=this.groups.length
+      const q=[start]
+      this.groups.push({stops:[],homes:[],workplaces:[],mills:[],shops:[],ports:[]})
+      this.component[start]=id
+      for(let k=0;k<q.length;k++){
+        const i=q[k]
+        if([0,N-1].includes(X(i))||[0,N-1].includes(Z(i)))this.groups[id].ports.push(i)
+        for(const j of this.adj[i]) if(this.component[j]<0){
+          this.component[j]=id;q.push(j)
+        }
+      }
+    }
+    for(const i of this.props){
+      const g=this.group(i)
+      if(!g)continue
+      const t=tiles[i]
+      if(t.type==='bus')g.stops.push(i)
+      if(zones.includes(t.type)){
+        if(['home','flat'].includes(t.type)) g.homes.push(i)
+        else g.workplaces.push(i)
+        if(t.type==='mill')g.mills.push(i)
+        if(t.type==='shop')g.shops.push(i)
+      }
+    }
+    for(const g of this.groups)g.stops.sort((a,b)=>tiles[a].id-tiles[b].id)
+    this.prev=new Int32Array(COUNT)
+    this.cost=new Float32Array(COUNT)
+    this.mark=new Uint32Array(COUNT)
+    this.pass=0
+    this.services()
+  }
+  group(i){return this.groups[this.component[this.access[i]]]}
+  time(i){return (this.city.tiles[i].type==='avenue'?.68:1)*(1+1.85*this.load[i]**2)}
+  services(){
+    for(const [type,range] of Object.entries(coverage)){
+      const reach=range*this.city.budgets.services
+      const heap=new MinHeap(),cost=new Float32Array(COUNT).fill(Infinity)
+      this.cover[type]=new Float32Array(COUNT)
+      for(const i of this.props) if(this.city.tiles[i].type===type && this.access[i]>=0 && (type!=='bus'||this.group(i).stops.length>1)){
+        const j=this.access[i];cost[j]=0;heap.push(j,0)
+      }
+      while(heap.a.length){
+        const n=heap.pop(),i=n.node
+        if(cost[i]<n.cost-.001)continue
+        for(const j of this.adj[i]){
+          const c=n.cost+this.time(j)
+          if(c<cost[j]&&c<reach){cost[j]=c;heap.push(j,c)}
+        }
+      }
+      for(const i of this.props)this.cover[type][i]=this.access[i]<0?0:clamp(1.65-1.65*cost[this.access[i]]/reach)
+    }
+    this.pollution.fill(0)
+    for(const i of this.props){
+      const t=this.city.tiles[i]
+      const strength=t.type==='power'?1:t.type==='mill'&&t.people>0?.12:0
+      if(!strength)continue
+      for(let x=Math.max(0,X(i)-7);x<=Math.min(N-1,X(i)+7);x++)
+        for(let z=Math.max(0,Z(i)-7);z<=Math.min(N-1,Z(i)+7);z++){
+          const j=x+z*N
+          this.pollution[j]=clamp(this.pollution[j]+strength*Math.max(0,1-Math.hypot(x-X(i),z-Z(i))/7)*(this.city.policy.clean?.55:1))
+        }
+    }
+  }
+  path(start,end){
+    if(start<0||end<0||this.component[start]!==this.component[end])return []
+    const queue=new MinHeap(),pass=++this.pass
+    this.cost[start]=0;this.mark[start]=pass;queue.push(start,0)
+    while(queue.a.length){
+      const i=queue.pop().node
+      if(i===end){
+        const out=[i]
+        while(out.at(-1)!==start)out.push(this.prev[out.at(-1)])
+        return out.reverse()
+      }
+      for(const j of this.adj[i]){
+        const c=this.cost[i]+this.time(j)
+        if(this.mark[j]!==pass||c<this.cost[j]-.0001){
+          this.cost[j]=c;this.mark[j]=pass;this.prev[j]=i
+          queue.push(j,c+.68*(Math.abs(X(j)-X(end))+Math.abs(Z(j)-Z(end))))
+        }
+      }
+    }
+    return []
+  }
+  routeTrips(salt) {
+    const trips=[], flow=this.flow
+    const add=(a,b,kind,w)=>{
+      const path=this.path(a,b)
+      if(path.length<2)return
+      for(const i of path) flow[i]+=w
+      trips.push({path,kind,weight:w})
+    }
+    flow.fill(0)
+    for(const g of this.groups) {
+      // Sample occupied origins deterministically and weight each trip by represented travellers.
+      const occupied=list=>list.filter(i=>this.city.tiles[i].people>0)
+      const jobs=occupied(g.workplaces),homes=occupied(g.homes),shops=occupied(g.shops),mills=occupied(g.mills)
+      let people=0,seats=0,riders=0,work=0
+      for(const j of jobs)work+=this.city.tiles[j].people
+      const table=jobs.map(j=>[j,seats+=this.city.tiles[j].people])
+      const jobFor=u=>{
+        let lo=0,hi=table.length-1
+        while(lo<hi) {const m=(lo+hi)>>1;if(table[m][1]<u)lo=m+1;else hi=m}
+        return table[lo][0]
+      }
+      const step=Math.max(1,Math.ceil(homes.length/630))
+      for(let k=0;k<homes.length;k++){
+        const i=homes[k],h=this.city.tiles[i].people
+        people+=h
+        const transit=this.cover.bus[i]*(this.city.policy.fares?.67:.42)
+        riders+=h*transit
+        if(k%step!==salt%step&&h<75)continue
+        const j=hash(i*29+salt)<.22&&shops.length?shops[Math.floor(hash(i+580)*shops.length)]:jobs.length?jobFor(hash(i*73+salt)*work):null
+        if(j!=null)add(this.access[i],this.access[j],'car',Math.min(80,h)*(1-transit)*(h>=75?1:step))
+      }
+      for(const i of mills)if((i+salt)%3===0||mills.length<12){
+        const j=shops.length?this.access[shops[Math.floor(hash(i+salt)*shops.length)]]:g.ports[0]
+        if(j!=null)add(this.access[i],j,'truck',this.city.tiles[i].people*1.45)
+      }
+      if(g.stops.length>=2) for(let k=1;k<g.stops.length;k++)add(this.access[g.stops[k-1]],this.access[g.stops[k]],'bus',12)
+      g.riders=Math.round(riders*.56)
+    }
+    let slow=0,total=0
+    for(const i of this.roads){
+      const cap=(this.city.tiles[i].type==='avenue'?4200:1650)*this.city.budgets.transport
+      this.load[i]=clamp(flow[i]/cap,0,1.45)
+      slow+=flow[i]*clamp(this.load[i]**2*.62)
+      total+=flow[i]
+    }
+    this.traffic=total?1-slow/total:1
+    this.trips=trips
+  }
+}
