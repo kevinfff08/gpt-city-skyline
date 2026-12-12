@@ -59,7 +59,9 @@ Node.js 20 or newer is sufficient for the build, local server and simulation tes
 
 The browser test is optional and requires the Playwright package on Node's module path. For a separate developer installation, run `npm install --no-save --package-lock=false playwright@1.57.0`. Set BROWSER_CHANNEL to msedge to use installed Edge. Rebuild the HTML before running the browser check. Append #debug to the game URL to expose the game object to integration tests. The normal launch does not expose this handle. The browser check was verified in Chrome.
 
-The workspace blocks writes to the standard Git metadata path. The local repository uses **.history** with its work tree set to this folder. From PowerShell, use `.\city-git.cmd status` or `.\city-git.cmd log --oneline`. From other shells use `git --git-dir=.history --work-tree=. status`. There is no configured remote.
+Clone [kevinfff08/gpt-city-skyline](https://github.com/kevinfff08/gpt-city-skyline) with `git clone https://github.com/kevinfff08/gpt-city-skyline.git`. A standard clone uses ordinary Git commands.
+
+The original development workspace keeps Git metadata in **.history** because it restricts writes to **.git**. In that workspace, use `.\city-git.cmd status` or `.\city-git.cmd log --oneline` from PowerShell. From other shells use `git --git-dir=.history --work-tree=. status`.
 
 ### Code map
 
