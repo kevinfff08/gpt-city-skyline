@@ -1,0 +1,4 @@
+.history/
+.local/
+node_modules/
+*.log
