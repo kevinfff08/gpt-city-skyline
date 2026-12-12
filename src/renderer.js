@@ -108,7 +108,7 @@ export class Renderer {
       mesh.count=instances.length/13
       if(mesh.count){
         gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buf)
-        gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(instances),dynamic?gl.DYNAMIC_DRAW:gl.STATIC_DRAW)
+        gl.bufferData(gl.ARRAY_BUFFER,instances instanceof Float32Array?instances:new Float32Array(instances),dynamic?gl.DYNAMIC_DRAW:gl.STATIC_DRAW)
       }
     }
   }
@@ -148,7 +148,7 @@ export class Renderer {
       this.shadow.bind()
       this.shadows({vp:lightVP})
       gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.1,1.7)
-      this.draw('city','plants','detail')
+      this.draw('base','furniture','city','plants','detail')
       if(d<14)this.draw('moving')
       gl.disable(gl.POLYGON_OFFSET_FILL)
     }
@@ -167,7 +167,7 @@ export class Renderer {
       sky(-1)
       gl.cullFace(gl.FRONT)
       this.main({...common,pass:1,vp:mul(cam.matrix,[1,0,0,0,0,-1,0,0,0,0,1,0,0,-.32,0,1]),eye:[cam.eye[0],-.32-cam.eye[1],cam.eye[2]]})
-      this.draw('terrain','city','plants')
+      this.draw('terrain','base','city','plants')
       this.mirrorKey=mirrorKey
     }
     this.invalid=false
@@ -176,7 +176,7 @@ export class Renderer {
     gl.cullFace(gl.BACK)
     bind(1,this.mirror.color)
     this.main({...common,pass:0,vp:cam.matrix})
-    this.draw('terrain','water','city','plants','detail','moving')
+    this.draw('terrain','water','base','city','plants','furniture','detail','moving')
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)
     gl.depthMask(false)

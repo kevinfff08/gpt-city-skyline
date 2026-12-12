@@ -1,4 +1,5 @@
 // Bundle acyclic local ESM as inline modules for file:// (no server or install).
+import { Script } from 'node:vm'
 import {readFile,writeFile} from 'node:fs/promises'
 import {resolve,dirname} from 'node:path'
 const ids=new Map(), sources=[]
@@ -17,6 +18,8 @@ async function pack(file){
   return id
 }
 await pack(resolve('src/main.js'))
+// Parse the complete generated script before replacing a working offline build.
+new Script(sources.join('\n'),{filename:'Port-Azure.html'})
 const css=await readFile('style.css','utf8')
 const html=(await readFile('index.html','utf8'))
   .replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+css+'</style>')

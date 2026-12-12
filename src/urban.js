@@ -264,9 +264,10 @@ function facility(m,f,x,z,r,type){
   tree(m,x+.366,0,z+.307,.36,r,true)
   return h+.02
 }
-export function buildings(city){
+// Infrastructure changes only after a user edit. Reuse its GPU buffers during growth.
+export function infrastructure(city){
   const m=new Batch(),f=new Batch()
-  const heights=city.heights=new Float32Array(COUNT)
+  city.heights=new Float32Array(COUNT)
   for(const i of city.net.roads)road(m,f,city,i,random(i*73))
   crossings(m,city)
   promenade(m,city)
@@ -274,6 +275,26 @@ export function buildings(city){
     const x=X(i),z=Z(i),t=city.tiles[i],r=random(i*373+29)
     const green=['park','home','wind'].includes(t.type)
     m.box(x,-.021,z,.995,.051,.995,green?0xc3d5aa:tint(pavement,.92+r()*.09),green?4:12)
+    if(!zones.includes(t.type))city.heights[i]=facility(m,f,x,z,r,t.type)
+  }
+  return {m,f}
+}
+
+// Cache each parcel's instance data through changes in occupancy.
+const meshes=new WeakMap()
+export function buildings(city){
+  const data=[]
+  for(const i of city.net.lots){
+    const x=X(i),z=Z(i),t=city.tiles[i]
+    const entry=meshes.get(t)
+    if(entry&&entry.level===t.level){
+      data.push(entry)
+      city.heights[i]=entry.height
+      continue
+    }
+    const r=random(i*373+29),m=new Batch(),f=new Batch()
+    if(t.type!=='home')r()
+    let height=0
     if(!t.level){
       const col=parseInt(colors[t.type].slice(1),16)
       m.box(x,.01,z,.94,.012,.94,col)
@@ -281,10 +302,27 @@ export function buildings(city){
         f.box(x+s*.46,.035,z,.021,.054,.94,0xeadfc6)
         f.box(x,.035,z+s*.46,.94,.054,.021,0xeadfc6)
       }
-      continue
-    }
-    heights[i]=t.type==='home'?house(m,f,x,z,r):
-      zones.includes(t.type)&&t.type!=='mill'?tower(m,f,x,z,r,t.type,t.level):facility(m,f,x,z,r,t.type)
+    }else height=t.type==='home'?house(m,f,x,z,r):
+      t.type!=='mill'?tower(m,f,x,z,r,t.type,t.level):facility(m,f,x,z,r,t.type)
+    const parcel={m,f,height,level:t.level}
+    city.heights[i]=height
+    meshes.set(t,parcel)
+    data.push(parcel)
   }
-  return {m,f}
+  const join=name=>{
+    const batch=new Batch()
+    for(const part in batch.parts){
+      let size=0
+      for(const p of data)size+=p[name].parts[part].length
+      if(!size)continue
+      const values=batch.parts[part]=new Float32Array(size)
+      let k=0
+      for(const p of data){
+        const src=p[name].parts[part]
+        values.set(src,k);k+=src.length
+      }
+    }
+    return batch
+  }
+  return {m:join('m'),f:join('f')}
 }

@@ -140,3 +140,12 @@ input[type=range]{min-width:0;flex:1;accent-color:var(--teal);cursor:pointer;hei
  #tray{padding:10px 14px}
  #top .glass{height:58px}
 }
+#topright .switch{height:40px;font-size:13px;padding:0 12px;font-weight:600;color:var(--teal);gap:6px}
+#topright .switch:after{content:"";height:23px;position:absolute;right:0;border-right:1px solid #ffffff29}
+#topright [data-action=day]{color:#ffda7a}
+@media(max-width:1090px){#topright .switch{display:none}}
+@media(max-height:720px){#rail{top:44%}#alerts:has(+ #rail + #side:not([hidden])){display:none}}
+
+#tray.ghost{opacity:.15;pointer-events:none}
+#topright button.switch{color:var(--teal)}
+#alerts:has(~#side:not([hidden])){display:none}

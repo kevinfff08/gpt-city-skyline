@@ -25,6 +25,7 @@ const badge=(color,label)=>'<i class="dot" style="background:'+color+'"></i>'+la
 const row=(id,name,text,detail='')=>button(id,icon(name,19)+'<span>'+text+(detail?'<small>'+detail+'</small>':'')+'</span>'+icon('arrow',15),'','row')
 const message=s=>'<p>'+s+'</p>'
 const date=d=>new Date(Date.UTC(2032,3,1+d)).toLocaleDateString('en-GB',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})
+const noneConnected=c=>c.net.props.some(i=>c.net.access[i]<0)
 const arrowColor=x=>x<0?'bad':'good'
 const fine=(t)=>'<span class="sub">'+t+'</span>'
 function graph(data,color){
@@ -52,6 +53,7 @@ export class UI {
         </div>
       </div>
       <div class="glass group tools" id="topright">
+        ${button('switch',icon('plus',16)+'<span id="mode"></span>','','switch')}
         ${small('day','sun','Toggle daylight · N')}${small('save','save','Quick save')}${small('help','help','How to play · ?')}${small('menu','menu','City menu · Esc')}
       </div>
       <div id="alerts"></div>
@@ -110,6 +112,7 @@ export class UI {
     })
     $('hud').addEventListener('pointerout',e=>{if(e.target.closest('[data-tip]'))$('tooltip').hidden=true})
     const jump=e=>{
+      g.rider=null
       const r=$('map').getBoundingClientRect()
       g.cam.target[0]=(e.clientX-r.left)/r.width*N
       g.cam.target[1]=(e.clientY-r.top)/r.height*N
@@ -140,6 +143,7 @@ export class UI {
   }
   refresh(){
     const g=this.g,c=g.city,s=c.stats
+    $('mode').textContent=c.mode==='metro'?'New sandbox':'Port Azure'
     $('name').textContent=c.name
     $('rank').textContent=['Settlement','Village','Town','Borough','City','Metropolis'][c.milestone]
     const change=s.pop-(c.history.at(-2)?.[0]??s.pop)
@@ -151,12 +155,14 @@ export class UI {
     $('tempo').textContent=g.speed?g.speed+'×':'Paused'
     $('pulse').className=g.speed?'':'paused'
     $('hud').querySelectorAll('.time').forEach((el,i)=>el.classList.toggle('active',speed[i]===g.speed))
-    $('hud').querySelector('[data-action="day"]').innerHTML=icon(g.view.day<.5?'moon':'sun')
+    $('hud').querySelector('[data-action="day"]').innerHTML=icon(g.view.night||g.view.cycle&&g.view.day<.5?'moon':'sun')
     const issues=[]
     if(c.fires.length)issues.push(['fire-alert','Fire · '+(c.fires[0].duration<Infinity?'Crew dispatched':'No local response')])
     if(c.money<0)issues.push(['budget','City in debt'])
-    if(s.pop&&s.electric>s.power)issues.push(['power','Power shortage'])
-    if(s.pop&&s.waterUse>s.water)issues.push(['water','Water shortage'])
+    if(noneConnected(c))issues.push(['isolated','Disconnected lots'])
+    const activeGrids=c.net.groups.filter(group=>group.homes.length||group.workplaces.length)
+    if(activeGrids.some(group=>group.p<1))issues.push(['power','Power shortage'])
+    if(activeGrids.some(group=>group.w<1&&group.p>0))issues.push(['water','Water shortage'])
     if(s.traffic<.47)issues.push(['traffic','Heavy traffic'])
     if(s.unemployment>.24&&s.pop>50)issues.push(['stats','Unemployment '+pct(s.unemployment)])
     if(s.pop&&s.happiness<.5)issues.push(['happy','Low happiness'])
@@ -170,7 +176,7 @@ export class UI {
     this.refresh()
   }
   inspect(i){
-    if(this.g.route){this.g.route=null;this.g.guides()}
+    if(this.g.route){this.g.rider=null;this.g.route=null;this.g.guides()}
     this.g.selection=i
     if(i<0){this.cancel();return}
     this.open('parcel')
@@ -233,7 +239,7 @@ export class UI {
               seen.add(trip.purpose)
               body+=row('trace-'+n.trips.indexOf(trip),'pin',trip.purpose,num((trip.path.length-1)*32)+' m · Show route')
             }
-            if(g.route)body+=button('end-trace','Hide journey','','secondary')
+            if(g.route)body+=button('ride',g.rider?'Stop following':'Follow vehicle','','primary')+button('end-trace','Hide journey','','secondary')
           }
           if(t.type==='street')body+=row('upgrade','plus','Upgrade to avenue',cash(c.plan('avenue',i).cost))
         }else{
@@ -283,7 +289,7 @@ export class UI {
     el.innerHTML='<div class="title"><h3>'+name+'</h3>'+small('cancel','close','Exit construction · Esc')+'</div>'+
       (list.length>1?'<div class="choices">'+list.map(k=>button('tool-'+k,badge(colors[k],catalog[k][0])+(cat==='zones'?'<i class="meter" style="width:'+pct(g.city.stats.demand[k])+';background:'+colors[k]+'"></i>':''),'','chip '+(t===k?'chosen':''))).join('')+'</div>':'')+
       '<div class="price"><strong>'+label+'</strong><b>'+cash(price)+(civic.includes(t)?'':' / cell')+'</b>'+(upkeep?fine('$'+upkeep+' / day'):'')+'</div>'+
-      message(description)+fine((cat==='roads'?'Bridges cost 5×. ':cat==='zones'?'Drag within two cells of a road. ':civic.includes(t)?'Place within two cells of a road. ':'')+'Shift + drag to pan · Right-click to exit')
+      message(description)+fine((cat==='roads'?'Bridges cost 5×. ':cat==='zones'?'Drag within two cells of a road. ':civic.includes(t)?'Gold means no access. ':'')+'Shift + drag to pan · Right-click to exit')
   }
   choose(cat,tool=actions[cat][1]){
     this.category=cat
@@ -327,7 +333,7 @@ export class UI {
         heading('Camera & editing')+
         [['Move','Drag · WASD'],['Orbit & tilt','Right drag · Q E · R F'],['Zoom','Scroll wheel'],['Pan while building','Shift + drag'],['Exit tool','Right-click · Esc'],['Undo construction','Ctrl + Z'],['Time','Space · 1 · 2 · 3'],['Layers & budget','L · B'],['Day / night','N'],['Photo mode / orbit','H · O']].map(([a,b])=>line(a,b)).join('')+
         heading('City planning')+message('Drag a road, then connect power and water. Each parcel needs a road within two cells. Services follow streets and suffer in traffic. Paint zones beside roads and allow several days for development.')+
-        message('Demand bars show houses, apartments, retail, offices and industry. Dense buildings upgrade with sustained high occupancy, amenities and demand. Inspect a building to find local problems.')+
+        message('Demand bars show houses, apartments, retail, offices and industry. Dense buildings upgrade with sustained high occupancy, amenities and demand. Inspect a building to find local problems. Select a busy road to trace a journey or follow a vehicle. Gold previews need a road. Green marks streets within service reach.')+
         row('guide','pin','Open sandbox guide')
     }else{
       title='Switch cities?'
@@ -364,7 +370,10 @@ export class UI {
     if(a.startsWith('confirm-')){
       const id=a.slice(8)
       const raw=id.startsWith('load-')?storageRead(id.slice(5)):null
-      if(!g.save('auto-'+c.mode,true)){dismiss();this.toast('Autosave failed. Export your city first.');return}
+      if(!g.save('auto-'+c.mode,true)&&!this.storageWarned){
+        this.storageWarned=true;dismiss();this.toast('Storage full. Export first or repeat to switch without saving.');return
+      }
+      this.storageWarned=false
       dismiss()
       if(raw)g.restore(raw)
       else g.load(new City(id.slice(4)))
@@ -376,6 +385,7 @@ export class UI {
       case 'cycle':g.view.cycle=!g.view.cycle;this.dialog('menu');return
       case 'day':g.view.cycle=false;g.view.night=g.view.day>.5?1:0;this.refresh();return
       case 'save':g.save();dismiss();return
+      case 'switch':this.dialog(c.mode==='metro'?'new-empty':'new-metro');return
       case 'menu':case 'help':this.dialog(a);return
       case 'rename':c.name=$('cityname').value.trim().slice(0,24)||c.name;this.refresh();dismiss();return
       case 'export':{
@@ -397,6 +407,7 @@ export class UI {
         this.open(id);return
       }
       case 'layers-off':g.setLayer(null);this.side();return
+      case 'isolated':this.cancel();this.inspect(c.net.props.find(i=>c.net.access[i]<0));this.action('focus');return
       case 'fire-alert':{
         this.cancel();this.inspect(c.fires[0].i);this.action('focus');return
       }
@@ -406,7 +417,17 @@ export class UI {
         if(t?.fire&&!t.fire.aid){c.money-=1500;t.fire.aid=true;this.refresh()}
         return
       }
-      case 'end-trace':g.route=null;g.guides();this.side();return
+      case 'ride':{
+        if(g.rider)g.rider=null
+        else{
+          const match=g.route.path.join()
+          g.rider=g.motion.cars.find(c=>c.path.join()===match||c.path.slice().reverse().join()===match)
+          if(!g.rider)g.rider=g.motion.cars.find(c=>c.path.includes(g.selection))
+          if(!g.rider)this.toast('This vehicle has completed its trip.')
+        }
+        this.side();return
+      }
+      case 'end-trace':g.rider=null;g.route=null;g.guides();this.side();return
       case 'focus':g.cam.target[0]=X(g.selection);g.cam.target[1]=Z(g.selection);g.cam.target[2]=Math.max(7,c.heights[g.selection]*3);return
       case 'delete':case 'upgrade':g.edit(c.plan(a==='delete'?'clear':'avenue',g.selection));this.cancel();return
       case 'undo':g.undo();return
