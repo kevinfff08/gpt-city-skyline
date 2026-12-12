@@ -1,4 +1,5 @@
 import { N,COUNT,X,Z,key,bank,landmarks,hash,water,random,clamp,metropolis,footprint,catalog,zones,roads,civic,isRoad,capacity,residential } from './world.js'
+import { fireDay,dispatch } from './fire.js'
 import { Network } from './network.js'
 
 
@@ -38,6 +39,7 @@ export class City {
     this.net.routeTrips(Math.floor(this.day/14))
     this.net.services()
     this.assess()
+    dispatch(this)
     this.revision++;this.visual++
   }
   plan(type,a,b=a){
@@ -146,13 +148,13 @@ export class City {
       const quality=.23+.08*c.school[i]+.1*c.hospital[i]+.06*c.fire[i]+.08*c.police[i]+.14*c.park[i]+.055*c.bus[i]+.26*service-.17*noise
       const cat=residential(type)?'housing':type==='mill'?'industry':'business'
       const tax=this.tax[cat]
-      const appeal=quality-.026*(tax-10)
+      const appeal=quality-.026*(tax-10)-(t.fire?.55:0)
       const poll=net.pollution[i]*(.31-.12*c.hospital[i])
       t.score=clamp(appeal+(residential(type)?.16*g.employment-.06-poll:.12*g.staff-.02))
       if(residential(type))s.happiness+=t.score*t.people
       let productivity=residential(type)?.95+g.employment*.45:
         (type==='shop'?2.2*g.trade*(.8+.2*c.police[i]):type==='mill'?2*(.8+.2*c.fire[i]):2.25*(.7+.3*g.school))*g.staff*(.65+.35*net.traffic)
-      s.tax[cat]+=t.people*productivity*tax*.017*service
+      s.tax[cat]+=(t.fire?0:t.people)*productivity*tax*.017*service
     }
     for(const k in s.upkeep){
       s.upkeep[k]=Math.round(s.upkeep[k]*this.budgets[k])
@@ -174,7 +176,8 @@ export class City {
     s.revenue+=s.fares+s.admission
     s.extras=Math.round((this.policy.clean?s.occupied.mill*.09:0)+(this.policy.fares?s.riders*.025:0))
     s.repayment=Math.min(this.debt,200)
-    s.expenses+=s.extras+s.repayment
+    s.emergency=net.lots.reduce((a,i)=>a+(tiles[i].fire?115:0),0)
+    s.expenses+=s.extras+s.repayment+s.emergency
     s.net=s.revenue-s.expenses
     s.education=s.pop?s.education/s.pop:0
     s.happiness=s.pop?s.happiness/s.pop:.65
@@ -194,9 +197,10 @@ export class City {
     if(this.day%14===0 || this.day%3===0&&s.pop<2000){
       n.routeTrips(Math.floor(this.day/14));n.services()
     }
-    let changed=false
+    let changed=fireDay(this)
     for(const i of n.lots) {
       const t=this.tiles[i],g=n.group(i),isHome=residential(t.type)
+      if(t.fire)continue
       const demand=s.demand[t.type]
       const local=!g?0:isHome?.46+.54*g.employment:g.staff*(t.type==='shop'?g.trade:t.type==='office'?.45+.55*g.school:1)
       const potential=local*t.service*clamp(.52+t.score-.45)*(.48+demand*.83)

@@ -25,7 +25,7 @@ export class Game {
     this.city=city
     this.cam=new Camera(city.mode)
     this.motion=new Motion(city)
-    this.speed=1;this.timer=0;this.tool=null;this.layer=null;this.selection=-1
+    this.speed=1;this.timer=0;this.tool=null;this.layer=null;this.selection=-1;this.route=null
     this.drag=null;this.pointer=null;this.plan=null;this.dirty=true
     this.photo=false;this.tour=false
     this.redraw(true)
@@ -57,7 +57,7 @@ export class Game {
     this.guides()
   }
   selectTool(tool){
-    this.tool=tool;this.selection=-1;this.layer=null;this.drag=null;this.plan=null
+    this.tool=tool;this.route=null;this.selection=-1;this.layer=null;this.drag=null;this.plan=null
     if(tool){
       this.tour=false
       if(this.cam.target[4]<.83)this.cam.target[4]=.92
@@ -76,8 +76,17 @@ export class Game {
       for(const i of [...n.props,...n.roads]){
         const t=c.tiles[i],h=c.heights[i],g=n.group(i)
         if(isRoad(t)){
-          if(layer==='traffic')cell(i,water(i)?.14:.049,scale(1-n.load[i]*.83),.86,t.type==='avenue'?.59:.405)
-          if(layer==='bus'&&n.trips.some(t=>t.kind==='bus'&&t.path.includes(i)))cell(i,water(i)?.145:.05,0x4ce4ff,.89,.38)
+          if(layer==='traffic'||(layer==='bus'&&n.busRoads.has(i))){
+            const col=layer==='traffic'?scale(1-n.load[i]*.86):0x4ce4ff
+            const w=t.type==='avenue'?.54:.34,y=water(i)?.135:.055
+            cell(i,y,col,.73,w)
+            for(const j of n.adj[i]){
+              if(layer==='bus'&&!n.busRoads.has(j))continue
+              const dz=Z(j)-Z(i),dx=X(j)-X(i)
+              const slope=((water(j)?.135:.055)-y)*.5
+              b.box(X(i)+dx*.25,y+slope*.5,Z(i)+dz*.25,.505,.01,w,col,10,Math.atan2(dz,dx),slope,.72)
+            }
+          }
           continue
         }
         let v=layer==='value'?t.score:layer==='power'?g?.p:layer==='water'?g?.w:
@@ -95,6 +104,13 @@ export class Game {
       for(let j=0;j<=N;j++){
         b.box(j-.5,.042,52.5,.014,.004,N,0xd7fcff,10,0,0,.34)
         b.box(52.5,.042,j-.5,N,.004,.014,0xd7fcff,10,0,0,.34)
+      }
+    }
+    if(this.route){
+      for(const i of this.route.path)cell(i,water(i)?.17:.085,0x35e6ff,.97,.375)
+      for(const i of [this.route.path[0],this.route.path.at(-1)]){
+        b.box(X(i),.52,Z(i),.125,1,.125,0xffc964,10,0,0,.88)
+        b.leaf(X(i),1.09,Z(i),.38,.38,.38,0xffc964,10,0,0,.9)
       }
     }
     this.view.set('guides',b)
@@ -146,6 +162,14 @@ export class Game {
     this.ui?.cursor(this.pointer,label,!!this.plan?.error)
     this.view.set('cursor',b,true)
   }
+  showRoute(trip){
+    this.route=trip
+    const path=trip.path
+    const x=path.map(X),z=path.map(Z)
+    const cx=(Math.max(...x)+Math.min(...x))*.5,cz=(Math.max(...z)+Math.min(...z))*.5
+    this.cam.target=[cx,cz,Math.max(11,Math.max(...x)-Math.min(...x),1.52*(Math.max(...z)-Math.min(...z))),0,1.41]
+    this.guides()
+  }
   edit(plan){
     if(!plan)return
     if(this.city.build(plan)){
@@ -157,6 +181,7 @@ export class Game {
   }
   undo(){
     if(this.city.undo()){
+      this.route=null
       this.motion.reset(this.city);this.redraw(true);this.ui.refresh();this.ui.toast('Construction undone')
     }else this.ui.toast('No construction to undo')
   }
@@ -249,7 +274,7 @@ export class Game {
       this.cam.update(innerWidth/innerHeight,dt)
       this.cam.dark=this.view.night
       this.cursor()
-      this.view.set('moving',this.motion.batch(this.cam),true)
+      this.view.set('moving',this.motion.batch(this.cam,this.timer/2.4),true)
       this.view.render(this.cam,this.motion.time,dt,this.layer)
       if(now-lastUI>90){ui.map();lastUI=now}
       requestAnimationFrame(frame)

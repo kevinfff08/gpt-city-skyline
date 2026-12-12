@@ -1,3 +1,4 @@
+import { fireScene } from './fire.js'
 import { observationWheel } from './harbor.js'
 import { Batch } from './mesh.js'
 import { X,Z,N,clamp,hash,channel,width } from './world.js'
@@ -69,7 +70,7 @@ export class Motion {
       }
     }
   }
-  batch(cam){
+  batch(cam,fraction){
     const m=new Batch(),{city,time}=this,[cx,cz,d]=cam.state
     for(const c of this.cars){
       const n=Math.floor(c.pos),a=c.path[n],b=c.path[n+1],k=c.pos-n
@@ -126,6 +127,7 @@ export class Motion {
         m.box(x+Math.cos(a)*b-Math.sin(a)*side,-.156,z+Math.sin(a)*b+Math.cos(a)*side,.15,.006,.034,0xc0e7e9,10,a,0,.64-u*.055)
       }
     }
+    fireScene(m,city,time,fraction)
     return m
   }
 }

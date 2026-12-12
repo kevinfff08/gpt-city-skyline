@@ -153,6 +153,7 @@ export class UI {
     $('hud').querySelectorAll('.time').forEach((el,i)=>el.classList.toggle('active',speed[i]===g.speed))
     $('hud').querySelector('[data-action="day"]').innerHTML=icon(g.view.night?'moon':'sun')
     const issues=[]
+    if(c.fires.length)issues.push(['fire-alert','Fire · '+(c.fires[0].duration<Infinity?'Crew dispatched':'No local response')])
     if(c.money<0)issues.push(['budget','City in debt'])
     if(s.pop&&s.electric>s.power)issues.push(['power','Power shortage'])
     if(s.pop&&s.waterUse>s.water)issues.push(['water','Water shortage'])
@@ -169,6 +170,7 @@ export class UI {
     this.refresh()
   }
   inspect(i){
+    if(this.g.route){this.g.route=null;this.g.guides()}
     this.g.selection=i
     if(i<0){this.cancel();return}
     this.open('parcel')
@@ -185,7 +187,7 @@ export class UI {
         heading('Tax rates')+sliders(g,'tax',{housing:'Residential',business:'Business',industry:'Industrial'})+
         heading('Funding')+sliders(g,'budgets',{utilities:'Utilities',services:'Services',transport:'Transport'})+
         heading('Daily accounts')+line('Residential tax',cash(s.tax.housing))+line('Business & industry',cash(s.tax.business+s.tax.industry))+line('Fares',cash(s.fares))+line('Admission fees',cash(s.admission))+
-        line('Roads & transit',cash(-s.upkeep.transport))+line('Utilities',cash(-s.upkeep.utilities))+line('Public services',cash(-s.upkeep.services))+line('Policies & debt',cash(-s.extras-s.repayment))+
+        line('Roads & transit',cash(-s.upkeep.transport))+line('Utilities',cash(-s.upkeep.utilities))+line('Public services',cash(-s.upkeep.services))+line('Policies & debt',cash(-s.extras-s.repayment))+line('Emergency response',cash(-s.emergency))+
         heading('Policies')+['clean','fares'].map((k,j)=>button('policy-'+k,(j?'Free transit':'Clean industry')+'<b>'+(c.policy[k]?'On':'Off')+'</b>','','toggle '+(c.policy[k]?'chosen':''))).join('')+
         message('Clean industry cuts emissions by 45%. Free transit attracts more riders. Both policies cost money.')+
         (c.debt?line('Loan outstanding',cash(c.debt)):row('loan','budget','Borrow $50,000','Repay $200 daily for 300 days'))
@@ -222,8 +224,27 @@ export class UI {
       if(t){
         if(isRoad(t)){
           body+=line('Connections',n.adj[i].length)+line('Trip volume',num(n.flow[i]))+bar('Capacity used',n.load[i],n.load[i]>.9?'#ff936a':'#66dfce')+line('Daily upkeep',cash(catalog[t.type][2]*(water(i)?2:1)*c.budgets.transport))
+          const trips=n.trips.filter(t=>t.path.includes(i))
+          if(trips.length){
+            body+=heading('Sampled journeys')
+            const seen=new Set()
+            for(const trip of trips){
+              if(seen.has(trip.purpose))continue
+              seen.add(trip.purpose)
+              body+=row('trace-'+n.trips.indexOf(trip),'pin',trip.purpose,num((trip.path.length-1)*32)+' m · Show route')
+            }
+            if(g.route)body+=button('end-trace','Hide journey','','secondary')
+          }
           if(t.type==='street')body+=row('upgrade','plus','Upgrade to avenue',cash(c.plan('avenue',i).cost))
         }else{
+          if(t.fire){
+            const fire=c.fires.find(f=>f.i===i)
+            body+=heading('Building fire')+line('Fire service',fire.duration===Infinity?'Unreachable':'En route',fire.duration===Infinity?'bad':'good')+
+              bar('Response',t.fire.response)+line('Damage in',(7-t.fire.age)+' days')
+            if(!t.fire.aid)body+=row('aid','plus','Request mutual aid','Next day · $1,500')
+            else body+=message('Mutual aid arrives tomorrow.')
+          }
+          if(n.capacity[i])body+=bar('Provider load',n.served[i]/n.capacity[i])+line('Demand / capacity',num(n.served[i])+' / '+num(n.capacity[i]))
           if(zones.includes(t.type)){
             body+=line('Building level',t.level?'Level '+t.level:'Vacant')+line(residential(t.type)?'Residents':'Positions',t.people+' / '+capacity(t))+
               bar('Desirability',t.score||0)+bar('Development',Math.max(0,t.progress))
@@ -317,6 +338,11 @@ export class UI {
   action(a){
     const g=this.g,c=g.city
     const dismiss=()=>{this.modal=null;$('veil').hidden=true}
+    if(a.startsWith('trace-')){
+      const trip=c.net.trips[+a.slice(6)]
+      if(trip){g.showRoute(trip);this.side()}
+      return
+    }
     if(a.startsWith('speed-')){
       g.speed=speed[+a.slice(6)]
       if(g.speed)this.previous=g.speed
@@ -367,6 +393,16 @@ export class UI {
         this.open(id);return
       }
       case 'layers-off':g.setLayer(null);this.side();return
+      case 'fire-alert':{
+        this.cancel();this.inspect(c.fires[0].i);this.action('focus');return
+      }
+      case 'aid':{
+        const t=c.tiles[g.selection]
+        if(c.money<1500){this.toast('Insufficient funds');return}
+        if(t?.fire&&!t.fire.aid){c.money-=1500;t.fire.aid=true;this.refresh()}
+        return
+      }
+      case 'end-trace':g.route=null;g.guides();this.side();return
       case 'focus':g.cam.target[0]=X(g.selection);g.cam.target[1]=Z(g.selection);g.cam.target[2]=Math.max(7,c.heights[g.selection]*3);return
       case 'delete':case 'upgrade':g.edit(c.plan(a==='delete'?'clear':'avenue',g.selection));this.cancel();return
       case 'undo':g.undo();return

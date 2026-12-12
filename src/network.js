@@ -41,6 +41,9 @@ export class Network {
     this.access=new Int32Array(COUNT).fill(-1)
     this.pollution=new Float32Array(COUNT)
     this.cover={}
+    this.provider={}
+    this.served=new Float32Array(COUNT)
+    this.capacity=new Float32Array(COUNT)
     for(let i=0;i<COUNT;i++) if(tiles[i]) {
       const type=tiles[i].type
       if(isRoad(tiles[i])) {
@@ -89,22 +92,38 @@ export class Network {
   group(i){return this.groups[this.component[this.access[i]]]}
   time(i){return (this.city.tiles[i].type==='avenue'?.68:1)*(1+1.85*this.load[i]**2)}
   services(){
+    this.served.fill(0)
+    const places={school:1750,hospital:2450,fire:3800,police:3800,park:1250,bus:2400}
     for(const [type,range] of Object.entries(coverage)){
-      const reach=range*this.city.budgets.services
+      const budget=type==='bus'?this.city.budgets.transport:this.city.budgets.services
+      const reach=range*budget
+      const source=new Int32Array(COUNT).fill(-1)
+      const provider=this.provider[type]=new Int32Array(COUNT).fill(-1)
       const heap=new MinHeap(),cost=new Float32Array(COUNT).fill(Infinity)
       this.cover[type]=new Float32Array(COUNT)
       for(const i of this.props) if(this.city.tiles[i].type===type && this.access[i]>=0 && (type!=='bus'||this.group(i).stops.length>1)){
-        const j=this.access[i];cost[j]=0;heap.push(j,0)
+        const j=this.access[i];cost[j]=0;source[j]=i;heap.push(j,0)
+        this.capacity[i]=places[type]*budget
       }
       while(heap.a.length){
         const n=heap.pop(),i=n.node
         if(cost[i]<n.cost-.001)continue
         for(const j of this.adj[i]){
           const c=n.cost+this.time(j)
-          if(c<cost[j]&&c<reach){cost[j]=c;heap.push(j,c)}
+          if(c<cost[j]&&c<reach){cost[j]=c;source[j]=source[i];heap.push(j,c)}
         }
       }
-      for(const i of this.props)this.cover[type][i]=this.access[i]<0?0:clamp(1.65-1.65*cost[this.access[i]]/reach)
+      for(const i of this.props){
+        const j=this.access[i]
+        if(j<0||source[j]<0)continue
+        const id=provider[i]=source[j], t=this.city.tiles[i]
+        this.served[id]+=t.people*(['home','flat'].includes(t.type)?1:type==='school'?0:.48)
+        this.cover[type][i]=clamp(1.65-1.65*cost[j]/reach)
+      }
+      for(const i of this.props){
+        const id=provider[i]
+        if(id>=0)this.cover[type][i]*=clamp(this.capacity[id]/Math.max(1,this.served[id]))
+      }
     }
     this.pollution.fill(0)
     for(const i of this.props){
@@ -141,18 +160,18 @@ export class Network {
   }
   routeTrips(salt) {
     const trips=[], flow=this.flow
-    const add=(a,b,kind,w)=>{
+    const add=(a,b,kind,w,purpose)=>{
       const path=this.path(a,b)
       if(path.length<2)return
       for(const i of path) flow[i]+=w
-      trips.push({path,kind,weight:w})
+      trips.push({path,kind,weight:w,purpose})
     }
     flow.fill(0)
     for(const g of this.groups) {
       // Sample occupied origins deterministically and weight each trip by represented travellers.
       const occupied=list=>list.filter(i=>this.city.tiles[i].people>0)
       const jobs=occupied(g.workplaces),homes=occupied(g.homes),shops=occupied(g.shops),mills=occupied(g.mills)
-      let people=0,seats=0,riders=0,work=0
+      let seats=0,riders=0,work=0
       for(const j of jobs)work+=this.city.tiles[j].people
       const table=jobs.map(j=>[j,seats+=this.city.tiles[j].people])
       const jobFor=u=>{
@@ -163,34 +182,37 @@ export class Network {
       const step=Math.max(1,Math.ceil(homes.length/630))
       for(let k=0;k<homes.length;k++){
         const i=homes[k],h=this.city.tiles[i].people
-        people+=h
-        const transit=this.cover.bus[i]*(this.city.policy.fares?.67:.42)
+        const j=hash(i*29+salt)<.22&&shops.length?shops[Math.floor(hash(i+580)*shops.length)]:jobs.length?jobFor(hash(i*73+salt)*work):null
+        if(j==null)continue
+        const board=this.provider.bus[i],alight=this.provider.bus[j]
+        const transit=board!==alight?Math.sqrt(this.cover.bus[i]*this.cover.bus[j])*(this.city.policy.fares?.82:.59):0
         riders+=h*transit
         if(k%step!==salt%step&&h<75)continue
-        const j=hash(i*29+salt)<.22&&shops.length?shops[Math.floor(hash(i+580)*shops.length)]:jobs.length?jobFor(hash(i*73+salt)*work):null
-        if(j!=null)add(this.access[i],this.access[j],'car',Math.min(80,h)*(1-transit)*(h>=75?1:step))
+        add(this.access[i],this.access[j],'car',Math.min(80,h)*(1-transit)*(h>=75?1:step),this.city.tiles[j].type==='shop'?'Shopping':'Commute')
       }
       for(const i of mills)if((i+salt)%3===0||mills.length<12){
         const j=shops.length?this.access[shops[Math.floor(hash(i+salt)*shops.length)]]:g.ports[0]
-        if(j!=null)add(this.access[i],j,'truck',this.city.tiles[i].people*1.45)
+        if(j!=null)add(this.access[i],j,'truck',this.city.tiles[i].people*1.45,'Freight')
       }
-      if(g.stops.length>=2) for(let k=1;k<g.stops.length;k++)add(this.access[g.stops[k-1]],this.access[g.stops[k]],'bus',12)
+      if(g.stops.length>=2) for(let k=1;k<g.stops.length;k++)add(this.access[g.stops[k-1]],this.access[g.stops[k]],'bus',12,'City bus')
       for(const i of g.attractions){
         const visitors=this.city.tiles[i].visitors||0
         if(!visitors)continue
         const doors=g.ports.length?g.ports:homes.slice(0,3).map(j=>this.access[j])
-        for(const j of doors)add(j,this.access[i],'car',visitors*.32/doors.length)
+        for(const j of doors)add(j,this.access[i],'car',visitors*.32/doors.length,'Visitors')
       }
       g.riders=Math.round(riders*.56)
     }
     let slow=0,total=0
     for(const i of this.roads){
       const cap=(this.city.tiles[i].type==='avenue'?4200:1650)*this.city.budgets.transport
-      this.load[i]=this.load[i]*(this.trips?.length?.44:0)+clamp(flow[i]/cap,0,1.45)*(this.trips?.length?.56:1)
+      const inertia=this.trips?.length ? .44 : 0
+      this.load[i]=this.load[i]*inertia+clamp(flow[i]/cap,0,1.45)*(1-inertia)
       slow+=flow[i]*clamp(this.load[i]**2*.62)
       total+=flow[i]
     }
     this.traffic=total?1-slow/total:1
     this.trips=trips
+    this.busRoads=new Set(trips.filter(t=>t.kind==='bus').flatMap(t=>t.path))
   }
 }
