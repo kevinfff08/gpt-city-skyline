@@ -51,6 +51,7 @@ vec3 sky(vec3 dir) {
   float s=max(dot(dir,sun),0.);
   vec3 horizon=mix(vec3(.095,.153,.245),vec3(.821,.902,.961),day);
   vec3 blue=mix(vec3(.012,.033,.089),vec3(.235,.575,.867),day);
+  horizon+=4.*day*(1.-day)*vec3(.485,.124,-.055);
   vec3 c=mix(horizon,blue,smoothstep(0.,1.,pow(v,.52)));
   c+=day*vec3(1.,.84,.59)*(.19*pow(s,8.)+.35*pow(s,140.)+1.5*pow(s,1800.));
   return c;
@@ -123,6 +124,7 @@ void main(){
     float fres=.33+.56*pow(1.-max(.0,-dot(view,wn)),3.);
     vec3 sea=mix(vec3(.018,.08,.14),vec3(.06,.385,.43),day)*(.66+.34*vis+.3*wave+.15*ripple);
     vec3 water=mix(sea,mir,fres);
+    water+=mir*(1.-day)*.39;
     water+=day*vis*vec3(1.,.94,.82)*(.75*pow(max(0.,dot(r,sun)),120.)+.14*pow(max(0.,dot(r,sun)),16.));
     frag=vec4(mix(water,sky(view),smoothstep(36.,195.,d)*.9),1.);
     return;
@@ -163,12 +165,18 @@ void main(){
     if(m==1.&&seed>.45)albedo*=.82+.18*smoothstep(.02,.25,f.y);
   }
   if(m==11.)glass=.7;
+  if(m==12.&&n.y>.9){
+    vec2 grout=fract(world.xz*11.);
+    albedo*=.92+.08*smoothstep(.0,.065,min(grout.x,grout.y));
+  }
   if(m==7.)emission=base*(.24+1.3*(1.-day));
   vec3 ambient=mix(vec3(.17,.245,.39),vec3(.49,.601,.76),day)*(.86+.14*n.y);
   vec3 lit=albedo*(ambient+diffuse*mix(vec3(.18,.27,.48),vec3(.85,.725,.525),day));
   if(glass>.01){
     float fres=pow(1.-abs(dot(n,view)),3.);
     vec3 env=mix(vec3(.10,.20,.253)*(.25+.75*day),sky(reflection),smoothstep(-.48,.26,reflection.y));
+    float reflected=fbm(vec2(reflection.x+reflection.z,reflection.y)*3.+seed);
+    env=mix(env,vec3(.82,.864,.876)*day,smoothstep(.51,.94,reflected)*.45);
     lit=mix(lit,env,glass*(.27+.49*fres));
     lit+=glass*vis*day*vec3(1.,.84,.62)*pow(max(dot(reflection,sun),0.),48.);
   }
@@ -180,6 +188,7 @@ void main(){
     float lamp=exp(-dot(rel,rel)*5.2);
     lit+=(1.-day)*(.25+.75*lamp)*vec3(.44,.246,.076);
   }
+  lit+=4.*day*(1.-day)*diffuse*albedo*vec3(.52,.16,-.09);
   lit+=emission;
   if(overlay>.5)lit=mix(lit,vec3(dot(lit,vec3(.27,.57,.16)))*vec3(.65,.78,.89),.73);
   float fog=1.-exp(-.000061*d*d);

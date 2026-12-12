@@ -68,6 +68,14 @@ function road(m,f,city,i,r){
       if(crossing&&avenue)for(let k=-3;k<=3;k++)part(.315,.065,.008,k*.041,.003,.022,0xe3e4dd,0,f)
     }
   }
+  if(crossing){
+    for(const dx of [-1,1])for(const dz of [-1,1]){
+      const u=x+dx*(half+.065),v=z+dz*(half+.066)
+      f.box(u,y+.151,v,.014,.3,.014,0x3e4548)
+      f.box(u,y+.244,v,.036,.091,.035,0x272e33)
+      f.box(u,y+.295,v,.054,.015,.054,0xffdf9a,7)
+    }
+  }
   if(bridge){
     if((x+z)%3===0)m.box(x,-.13,z,w*.61,.415,w*.66,0xada99a)
     return
@@ -76,7 +84,7 @@ function road(m,f,city,i,r){
     const along=ways.some(j=>Z(j)===z)
     for(let side of [-1,1]){
       const u=x+(along?-.27:.409)*side,v=z+(along?.409:-.27)*side
-      if(r()<.79)tree(m,u,0,v,.24+r()*.14,r)
+      if(r()<.79)tree(m,u,0,v,.24+r()*.14,r,true)
       else {
         f.box(u,.145,v,.012,.268,.012,0x525760)
         f.box(u,.28,v,.055,.02,.035,0xffe7a1,7)
@@ -123,6 +131,13 @@ function house(m,f,x,z,r){
   f.box(x+.1,h+.071,z-.08,.046,.18,.052,0x93634c)
   f.box(x-.197,.01,z+.356,.213,.012,.285,0xaaaca9)
   f.box(x-.21,.054,z+.376,.071,.069,.141,pick(stone,r))
+  f.box(x+.075,.063,z+d*.5,.064,.122,.021,0x675045)
+  f.box(x+.075,.135,z+d*.5+.025,.124,.017,.105,0xbdb49b)
+  f.box(x+.075,.011,z+.368,.111,.013,.26,0xc1c0a9)
+  for(const j of [-1,1]){
+    f.box(x+j*.47,.039,z,.031,.074,.94,0x66843b,6)
+    f.box(x+j*.31,.042,z-.462,.29,.081,.042,0x587138,6)
+  }
   tree(m,x+.34,0,z+.28,.31+r()*.17,r,true)
   tree(m,x-.32,0,z-.29,.35+r()*.19,r,true)
   return h+.17
@@ -174,8 +189,20 @@ function tower(m,f,x,z,r,type,level){
     }
   }
   for(let k=0;k<3;k++)f.box(x-w*.27,h+.057,z+(k-1)*.087,.084,.062,.057,0xa8b3b8)
+  if(!round){
+    for(const s of [-1,1]){
+      f.box(x+s*w*.492,h+.046,z,.017,.075,d,0xc3c5be)
+      f.box(x,h+.046,z+s*d*.492,w,.075,.017,0xbebfb5)
+    }
+    if(level>1||shop){
+      f.box(x+.197,h+.067,z-.08,.16,.047,.25,0x4a6577,11)
+      for(let j=0;j<4;j++)f.box(x+.197,h+.094,z-.189+j*.063,.165,.007,.006,0xb0b5bc)
+    }
+  }
+  f.box(x,.089,z+.433,.225,.156,.019,0x35475a,11)
+  f.box(x,.172,z+.451,.31,.016,.081,0xa5b5b8)
   if(shop)f.box(x,.15,z+.435,.5,.058,.026,0xffdfa3,7)
-  tree(m,x+.398,0,z+.405,.25+r()*.2,r)
+  tree(m,x+.398,0,z+.405,.25+r()*.2,r,true)
   return Math.max(h+.11,base)
 }
 function facility(m,f,x,z,r,type){
@@ -248,7 +275,12 @@ export function buildings(city){
     const green=['park','home','wind'].includes(t.type)
     m.box(x,-.021,z,.995,.051,.995,green?0xc3d5aa:tint(pavement,.92+r()*.09),green?4:12)
     if(!t.level){
-      m.box(x,.01,z,.94,.012,.94,parseInt(colors[t.type].slice(1),16))
+      const col=parseInt(colors[t.type].slice(1),16)
+      m.box(x,.01,z,.94,.012,.94,col)
+      for(const s of [-1,1]){
+        f.box(x+s*.46,.035,z,.021,.054,.94,0xeadfc6)
+        f.box(x,.035,z+s*.46,.94,.054,.021,0xeadfc6)
+      }
       continue
     }
     heights[i]=t.type==='home'?house(m,f,x,z,r):

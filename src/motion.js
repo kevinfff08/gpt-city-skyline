@@ -93,8 +93,35 @@ export class Motion {
         for(const side of [-1,1])m.box(x+dx*s*l*.502-dz*side*.02,y+.022,z+dz*s*l*.502+dx*side*.02,.008,.011,.014,s===1?0xffeead:0xff3821,7,angle)
       }
     }
-    if(d<20)for(const i of city.net.roads){
+    // Foundations, scaffolding and cranes display each parcel's actual progress.
+    for(const i of city.net.lots){
+      const t=city.tiles[i]
+      const building=!t.level&&t.progress>.04
+      if(!building&&!(t.level&&t.level<4&&t.progress>.79))continue
+      const x=X(i),z=Z(i),base=city.heights[i]
+      const h=base+(building?t.progress*.46:.18)
+      m.box(x,base+.04,z,.8,.055,.74,0xc6b499)
+      for(let k=0;k<3;k++){
+        for(const side of [-1,1])m.box(x+(k-1)*.32,h*.5,z+side*.32,.036,h,.034,0xbdb7a9)
+        m.box(x,h*(k+1)/3,z,.7,.032,.68,0xb8baba)
+      }
+      if(t.type==='home'||t.type==='shop')continue
+      const mast=h+.86,angle=.53*Math.sin(time*.33+i),u=x-.35,v=z-.36
+      m.box(u,mast/2,v,.061,mast,.061,0xf3b439)
+      m.box(u+Math.cos(angle)*.295,mast,v+Math.sin(angle)*.295,1.08,.052,.05,0xf4af27,0,angle)
+      m.box(u,mast+.071,v,.119,.112,.095,0xffca49)
+      m.box(u+Math.cos(angle)*.71,mast-.24,v+Math.sin(angle)*.71,.012,.495,.012,0x373030)
+    }
+    if(d<31)for(const i of city.net.roads){
       if(Math.abs(X(i)-cx)>d*1.5||Math.abs(Z(i)-cz)>d*1.5)continue
+      if(city.net.adj[i].length>2){
+        const w=(city.tiles[i].type==='avenue'?.2675:.1675)+.065
+        for(const dx of [-1,1])for(const dz of [-1,1]){
+          const red=Math.floor(time/3.8+hash(i)*4)%2===(dx===dz?1:0)
+          const h=roadY(i)+(red?.273:.218)
+          m.box(X(i)+dx*w,h,Z(i)+dz*w,.041,.021,.04,red?0xff4635:0x5cf474,7)
+        }
+      }
       for(const j of city.net.adj[i]) {
         if(j<i||!city.net.flow[i])continue
         const s=hash(i*811+j)>.5?1:-1

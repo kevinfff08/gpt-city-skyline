@@ -1,6 +1,9 @@
 // Distances and coordinates are in 32 m cells. Integer coordinates are cell centres.
-export const N = 106, COUNT = N * N
-export const key = (x,z) => x + z*N, X = i => i%N, Z = i => Math.floor(i/N)
+export const N = 106
+export const COUNT = N * N
+export const key = (x,z) => x + z*N
+export const X = i => i%N
+export const Z = i => Math.floor(i/N)
 export const clamp = (n,lo=0,hi=1) => Math.max(lo,Math.min(hi,n))
 export const inMap = (x,z) => x>=0 && z>=0 && x<N && z<N
 export const DIR = [1,N,-1,-N]
@@ -103,7 +106,11 @@ export function metropolis(tiles,place) {
   // Shore roads step along the contour.
   for(const s of [-1,1]){
     const edge = x=>s<0?Math.floor(channel(x)-width(x)-.4):Math.ceil(channel(x)+width(x)+.4)
-    for(let x=12;x<92;x++) road(x,edge(x),x+1,edge(x+1))
+    for(let x=12;x<92;x++){
+      const a=edge(x), b=edge(x+1)
+      if((a-b)*s>=0)road(x,a,x+1,b)
+      else road(x+1,b,x,a)
+    }
   }
   road(0,39,105,39,true)
   road(52,0,52,24,true)
@@ -113,16 +120,29 @@ export function metropolis(tiles,place) {
   const seen=new Set([key(52,39)])
   for(const i of seen)for(const j of neighbors[i])if(isRoad(tiles[j]))seen.add(j)
   for(let i=0;i<COUNT;i++) if(!seen.has(i))tiles[i]=null
+  // Trim blind stretches at the waterline back to the nearest junction.
+  const ends=[...seen].filter(i=>neighbors[i].length===4)
+  for(const i of ends){
+    let j=i
+    while(tiles[j]&&neighbors[j].length===4&&bank(X(j),Z(j))<5.8&&!water(j)){
+      const adj=neighbors[j].filter(k=>isRoad(tiles[k]))
+      if(adj.length!==1)break
+      tiles[j]=null
+      j=adj[0]
+    }
+  }
   const free=(x,z)=>!tiles[key(x,z)]&&!water(key(x,z))&&frontage(key(x,z),tiles)>=0
   function near(x,z,type) {
     for(let r=0;r<10;r++)for(let u=x-r;u<=x+r;u++)for(let v=z-r;v<=z+r;v++)
       if(inMap(u,v)&&free(u,v))return place(key(u,v),type,1)
   }
   near(56,59,'spire')
-  near(46,62,'wheel')
+  near(46,63,'wheel')
   for(const x of [31,49,61,81]){
-    const z=Math.floor(channel(x)-width(x)-1.4)
-    if(free(x,z))place(key(x,z),'marina',1)
+    for(const offset of [0,-1,1,-2,2]){
+      const u=x+offset, v=Math.floor(channel(u)-width(u)-1.4)
+      if(free(u,v)){place(key(u,v),'marina',1);break}
+    }
   }
   for(let x=14;x<=96;x+=16) for(let z=23;z<=95;z+=17){
     const v= z===74?84:z
@@ -145,6 +165,8 @@ export function metropolis(tiles,place) {
     const dense=d<16||d2<9
     if(rng()<(dense?.022:.12)+(!north?.15:0))continue
     const p=rng(), u=rng()
+    if(x>=44&&x<=48&&z>=62){place(i,'park',1);continue}
+    if(d>10&&bank(x,z)<2.6&&north&&x>32&&x<65&&p>.55){place(i,'park',1);continue}
     const zone=(x<22&&z<62||x>=86&&z<52||x>80&&z>80)?(p<.84?'mill':'shop'):
       (d<7||d2<4)?(p<.73?'office':'flat'):
       dense?(p<.19?'shop':p<.46?'office':'flat'):

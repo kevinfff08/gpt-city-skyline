@@ -12,8 +12,6 @@ async function pack(file){
     code=code.replace(statement,'const {'+imports+'}='+key+';')
   }
   const exports=[...code.matchAll(/^export (?:class|function|const|let) (\w+)/gm)].map(m=>m[1])
-  // Multiple exports per declaration are explicitly listed in the module below.
-  if(file.endsWith('world.js'))exports.push('COUNT','X','Z')
   code=code.replace(/^export /gm,'')
   sources.push('const '+id+'=(()=>{\n'+code+'\nreturn {'+exports.join(',')+'}\n})();')
   return id

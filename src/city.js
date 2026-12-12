@@ -4,6 +4,25 @@ import { Network } from './network.js'
 
 
 const zeroes=()=>Object.fromEntries(zones.map(z=>[z,0]))
+const fields=['tiles','mode','name','day','money','history','serial','tax','budgets','policy','milestone','debt']
+function validate(s){
+  const int=(x,max)=>Number.isInteger(x)&&x>=0&&x<=max
+  const reject=()=>{throw Error('Invalid city data')}
+  if(s.version!==1||!['metro','empty'].includes(s.mode)||typeof s.name!=='string'||s.name.length>24||
+    !Number.isFinite(s.money)||!int(s.serial,1e9)||!int(s.day,1e9)||!int(s.milestone,5)||!int(s.debt,60000)||
+    !Array.isArray(s.tiles)||s.tiles.length!==COUNT||!Array.isArray(s.history)||s.history.length>120||
+    !s.history.every(row=>Array.isArray(row)&&row.length===4&&row.every(Number.isFinite)))reject()
+  for(const k of ['housing','business','industry'])if(!int(s.tax[k],25)||s.tax[k]<3)reject()
+  for(const k of ['utilities','services','transport'])if(!Number.isFinite(s.budgets[k])||s.budgets[k]<.5||s.budgets[k]>1.5)reject()
+  for(const k of ['clean','fares'])if(typeof s.policy[k]!=='boolean')reject()
+  for(const t of s.tiles){
+    if(t===null)continue
+    if(typeof t.type!=='string'||!Object.hasOwn(catalog,t.type)||!int(t.level,4)||!int(t.id,s.serial)||
+      !int(t.people,200)||!Number.isFinite(t.progress)||Math.abs(t.progress)>1||
+      (t.fire&&(!int(t.fire.age,6)||!Number.isFinite(t.fire.response))))reject()
+  }
+}
+
 export class City {
   constructor(mode='metro',save=null) {
     this.mode=mode
@@ -16,13 +35,13 @@ export class City {
     this.policy={clean:false,fares:false}
     this.revision=0;this.visual=0;this.undoStack=[]
     if(save) {
-      if(save.version!==1 || save.tiles?.length!==COUNT)throw Error('Unsupported city file')
-      Object.assign(this,save)
+      validate(save)
+      for(const k of fields)this[k]=save[k]
     }else if(mode==='metro'){
       metropolis(this.tiles,(i,type,level=1)=>this.place(i,type,level))
       this.milestone=5
     }
-    this.rebuild()
+    this.rebuild(save?.network)
   }
   place(i,type,level){
     const t={id:++this.serial,type,level,people:0,progress:0}
@@ -30,14 +49,17 @@ export class City {
     this.tiles[i]=t
   }
   save(){
-    const data={version:1}
-    for(const k of ['tiles','mode','name','day','money','history','serial','tax','budgets','policy','milestone','debt']) data[k]=this[k]
+    const data={version:1,network:this.net.snapshot()}
+    for(const k of fields)data[k]=this[k]
     return JSON.stringify(data)
   }
-  rebuild(){
+  rebuild(snapshot=null){
     this.net=new Network(this)
-    this.net.routeTrips(Math.floor(this.day/14))
-    this.net.services()
+    if(snapshot)this.net.restore(snapshot)
+    else{
+      this.net.routeTrips(Math.floor(this.day/14))
+      this.net.services()
+    }
     this.assess()
     dispatch(this)
     this.revision++;this.visual++

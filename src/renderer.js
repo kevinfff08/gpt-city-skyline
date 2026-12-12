@@ -82,6 +82,7 @@ export class Renderer {
     this.set('water',water)
   }
   set(label,batch,dynamic=false){
+    if(!dynamic&&['city','plants','detail'].includes(label))this.invalid=true
     const gl=this.gl, map=this.batches[label]??={}
     for(const [shape,instances] of Object.entries(batch.parts)){
       let mesh=map[shape]
@@ -118,29 +119,39 @@ export class Renderer {
     }
     gl.bindVertexArray(null)
   }
-  render(cam,time,dt,overlay){
+  render(cam,time,dt,overlay,date){
     const gl=this.gl
     const scale=Math.min(1.55,Math.max(1,devicePixelRatio)*this.quality,Math.sqrt(4300000/(innerWidth*innerHeight)))
     const w=Math.round(innerWidth*scale),h=Math.round(innerHeight*scale)
     if(!this.frame||this.canvas.width!==w||this.canvas.height!==h){
-      this.canvas.width=w;this.canvas.height=h
+      this.canvas.width=w;this.canvas.height=h;this.invalid=true
       this.frame?.dispose();this.mirror?.dispose()
       this.frame=target(gl,w,h);this.mirror=target(gl,Math.ceil(w*.5),Math.ceil(h*.5))
     }
-    this.day+=(1-this.night-this.day)*Math.min(1,dt*2.9)
+    const phase=date*Math.PI/15
+    const light=this.cycle?clamp(.49+.79*Math.cos(phase)):1-this.night
+    this.day+=(light-this.day)*Math.min(1,dt*2.9)
     const bind=(i,t)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t)}
     const [x,z,d]=cam.state
-    const sun=norm([-1,.92,.24])
+    const twilight=4.*this.day*(1-this.day)
+    const sun=norm([-1,.92-.61*twilight,.24-.78*twilight])
     const radius=clamp(d*1.2,15,110)
-    const lightVP=sunMatrix(sun,x,z,radius)
+    // Cache static passes at a settled camera. Keep near-field vehicle shadows live.
+    const lightKey=[Math.round(x*16/radius),Math.round(z*16/radius),Math.round(radius*2),Math.round(twilight*40)].join()
+    const refreshLight=this.invalid||d<14||lightKey!==this.lightKey
+    if(refreshLight){this.lightVP=sunMatrix(sun,x,z,radius);this.lightKey=lightKey}
+    const lightVP=this.lightVP
     const common={eye:cam.eye,sun,day:this.day,time,lightVP,mirror:1,shade:0,overlay:overlay?1:0,resolution:[w,h]}
     gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE)
     gl.cullFace(gl.BACK)
-    this.shadow.bind()
-    this.shadows({vp:lightVP})
-    gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.1,1.7)
-    this.draw('city','plants','detail','moving')
-    gl.disable(gl.POLYGON_OFFSET_FILL)
+    if(refreshLight){
+      this.shadow.bind()
+      this.shadows({vp:lightVP})
+      gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.1,1.7)
+      this.draw('city','plants','detail')
+      if(d<14)this.draw('moving')
+      gl.disable(gl.POLYGON_OFFSET_FILL)
+    }
     bind(0,this.shadow.depth)
     const sky=(flip)=>{
       gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE)
@@ -149,12 +160,17 @@ export class Renderer {
       gl.drawArrays(gl.TRIANGLES,0,3)
       gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE)
     }
-    this.mirror.bind()
-    bind(1,null)
-    sky(-1)
-    gl.cullFace(gl.FRONT)
-    this.main({...common,pass:1,vp:mul(cam.matrix,[1,0,0,0,0,-1,0,0,0,0,1,0,0,-.32,0,1]),eye:[cam.eye[0],-.32-cam.eye[1],cam.eye[2]]})
-    this.draw('terrain','city','plants')
+    const mirrorKey=cam.state.map(v=>v.toFixed(4)).join()+':'+this.day.toFixed(2)+':'+overlay
+    if(this.invalid||this.mirrorKey!==mirrorKey){
+      this.mirror.bind()
+      bind(1,null)
+      sky(-1)
+      gl.cullFace(gl.FRONT)
+      this.main({...common,pass:1,vp:mul(cam.matrix,[1,0,0,0,0,-1,0,0,0,0,1,0,0,-.32,0,1]),eye:[cam.eye[0],-.32-cam.eye[1],cam.eye[2]]})
+      this.draw('terrain','city','plants')
+      this.mirrorKey=mirrorKey
+    }
+    this.invalid=false
     this.frame.bind()
     sky(1)
     gl.cullFace(gl.BACK)

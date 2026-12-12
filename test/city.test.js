@@ -103,3 +103,16 @@ test('a loan is unique and amortizes over 300 ticks',()=>{
   assert.equal(c.debt,0)
   assert.equal(c.money,55000)
 })
+
+test('a mid-cycle save preserves service loads, traffic and future balances',()=>{
+  const a=new City()
+  for(let k=0;k<47;k++)a.tick()
+  const b=new City('metro',JSON.parse(a.save()))
+  assert.deepEqual(a.stats,b.stats)
+  for(let k=0;k<36;k++){a.tick();b.tick()}
+  assert.deepEqual(a.stats,b.stats)
+  assert.equal(a.money,b.money)
+  const wrong=JSON.parse(b.save())
+  wrong.network.trips[0].path=[-1,-2]
+  assert.throws(()=>new City('metro',wrong))
+})

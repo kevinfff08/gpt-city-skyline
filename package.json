@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build": "node tools/build.js",
     "start": "node tools/server.js",
     "test": "node --test test/*.test.js"
   },

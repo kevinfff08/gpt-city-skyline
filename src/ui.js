@@ -151,7 +151,7 @@ export class UI {
     $('tempo').textContent=g.speed?g.speed+'×':'Paused'
     $('pulse').className=g.speed?'':'paused'
     $('hud').querySelectorAll('.time').forEach((el,i)=>el.classList.toggle('active',speed[i]===g.speed))
-    $('hud').querySelector('[data-action="day"]').innerHTML=icon(g.view.night?'moon':'sun')
+    $('hud').querySelector('[data-action="day"]').innerHTML=icon(g.view.day<.5?'moon':'sun')
     const issues=[]
     if(c.fires.length)issues.push(['fire-alert','Fire · '+(c.fires[0].duration<Infinity?'Crew dispatched':'No local response')])
     if(c.money<0)issues.push(['budget','City in debt'])
@@ -318,6 +318,8 @@ export class UI {
       }
       body+='<div class="choices">'+button('export',icon('export',16)+' Export JSON','','chip')+button('import',icon('folder',17)+' Import JSON','','chip')+'</div>'+
         heading('Game')+row('guide','pin','Sandbox guide')+row('help','help','How to play')+
+        row('sound','sound','City sounds',g.sound.enabled?'On':'Off')+
+        row('cycle','moon','Automatic lighting',g.view.cycle?'On · 30 days per cycle':'Off')+
         row('quality','sun','Render quality',g.view.quality===1?'Standard':g.view.quality>1?'High':'Performance')
     }else if(which==='help'){
       title='How to play'
@@ -370,7 +372,9 @@ export class UI {
     }
     switch(a){
       case 'inspect':case 'cancel':case 'close':this.cancel();return
-      case 'day':g.view.night=1-g.view.night;this.refresh();return
+      case 'sound':g.sound.toggle();this.dialog('menu');return
+      case 'cycle':g.view.cycle=!g.view.cycle;this.dialog('menu');return
+      case 'day':g.view.cycle=false;g.view.night=g.view.day>.5?1:0;this.refresh();return
       case 'save':g.save();dismiss();return
       case 'menu':case 'help':this.dialog(a);return
       case 'rename':c.name=$('cityname').value.trim().slice(0,24)||c.name;this.refresh();dismiss();return

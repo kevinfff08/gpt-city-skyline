@@ -91,7 +91,10 @@ export class Network {
   }
   group(i){return this.groups[this.component[this.access[i]]]}
   time(i){return (this.city.tiles[i].type==='avenue'?.68:1)*(1+1.85*this.load[i]**2)}
-  services(){
+  services(occupants=null){
+    this.populationSample=occupants||this.props.map(i=>this.city.tiles[i].people)
+    const sampled=new Float32Array(COUNT)
+    this.props.forEach((i,k)=>sampled[i]=this.populationSample[k])
     this.served.fill(0)
     const places={school:1750,hospital:2450,fire:3800,police:3800,park:1250,bus:2400}
     for(const [type,range] of Object.entries(coverage)){
@@ -117,7 +120,7 @@ export class Network {
         const j=this.access[i]
         if(j<0||source[j]<0)continue
         const id=provider[i]=source[j], t=this.city.tiles[i]
-        this.served[id]+=t.people*(['home','flat'].includes(t.type)?1:type==='school'?0:.48)
+        this.served[id]+=sampled[i]*(['home','flat'].includes(t.type)?1:type==='school'?0:.48)
         this.cover[type][i]=clamp(1.65-1.65*cost[j]/reach)
       }
       for(const i of this.props){
@@ -128,7 +131,7 @@ export class Network {
     this.pollution.fill(0)
     for(const i of this.props){
       const t=this.city.tiles[i]
-      const strength=t.type==='power'?1:t.type==='mill'&&t.people>0?.12:0
+      const strength=t.type==='power'?1:t.type==='mill'&&sampled[i]>0?.12:0
       if(!strength)continue
       for(let x=Math.max(0,X(i)-7);x<=Math.min(N-1,X(i)+7);x++)
         for(let z=Math.max(0,Z(i)-7);z<=Math.min(N-1,Z(i)+7);z++){
@@ -136,6 +139,30 @@ export class Network {
           this.pollution[j]=clamp(this.pollution[j]+strength*Math.max(0,1-Math.hypot(x-X(i),z-Z(i))/7)*(this.city.policy.clean?.55:1))
         }
     }
+  }
+  snapshot(){
+    return {
+      load:this.roads.map(i=>this.load[i]),riders:this.groups.map(g=>g.riders),
+      population:this.populationSample,trips:this.trips
+    }
+  }
+  restore(state){
+    const {load,riders,population,trips}=state
+    const valid=(a,n,limit)=>a.length===n&&a.every(x=>Number.isFinite(x)&&x>=0&&x<=limit)
+    if(!valid(load,this.roads.length,1.46)||!valid(riders,this.groups.length,1e7)||
+       !valid(population,this.props.length,200)||!Array.isArray(trips))throw Error('Invalid demand sample')
+    this.groups.forEach((g,k)=>g.riders=riders[k])
+    for(const trip of trips){
+      if(!['car','truck','bus'].includes(trip.kind)||!['Commute','Shopping','City bus','Freight','Visitors'].includes(trip.purpose)||
+        !Number.isFinite(trip.weight)||trip.weight<0||trip.weight>10000||!Array.isArray(trip.path)||trip.path.length<2)throw Error('Invalid trip')
+      trip.path.forEach((i,k)=>{
+        if(!Number.isInteger(i)||!this.adj[i]||k&&!this.adj[i].includes(trip.path[k-1]))throw Error('Invalid path')
+        this.flow[i]+=trip.weight
+      })
+    }
+    this.roads.forEach((i,k)=>this.load[i]=load[k])
+    this.finishTrips(trips)
+    this.services(population)
   }
   path(start,end){
     if(start<0||end<0||this.component[start]!==this.component[end])return []
@@ -203,11 +230,17 @@ export class Network {
       }
       g.riders=Math.round(riders*.56)
     }
-    let slow=0,total=0
     for(const i of this.roads){
       const cap=(this.city.tiles[i].type==='avenue'?4200:1650)*this.city.budgets.transport
       const inertia=this.trips?.length ? .44 : 0
       this.load[i]=this.load[i]*inertia+clamp(flow[i]/cap,0,1.45)*(1-inertia)
+    }
+    this.finishTrips(trips)
+  }
+  finishTrips(trips){
+    const flow=this.flow
+    let slow=0,total=0
+    for(const i of this.roads){
       slow+=flow[i]*clamp(this.load[i]**2*.62)
       total+=flow[i]
     }

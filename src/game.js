@@ -1,3 +1,4 @@
+import { Soundscape } from './sound.js'
 import { City } from './city.js'
 import { Camera } from './camera.js'
 import { Renderer } from './renderer.js'
@@ -15,6 +16,7 @@ export class Game {
   constructor(canvas){
     this.canvas=canvas
     this.view=new Renderer(canvas)
+    this.sound=new Soundscape()
     this.keys=new Set()
     this.speed=1
     this.timer=0
@@ -107,7 +109,12 @@ export class Game {
       }
     }
     if(this.route){
-      for(const i of this.route.path)cell(i,water(i)?.17:.085,0x35e6ff,.97,.375)
+      let a=null
+      for(const i of this.route.path){
+        if(a!=null)b.bar(X(a),water(a)?.19:.105,Z(a),X(i),water(i)?.19:.105,Z(i),.183,0x37ddff,7,.015)
+        cell(i,water(i)?.19:.105,0x35e6ff,.97,.23)
+        a=i
+      }
       for(const i of [this.route.path[0],this.route.path.at(-1)]){
         b.box(X(i),.52,Z(i),.125,1,.125,0xffc964,10,0,0,.88)
         b.leaf(X(i),1.09,Z(i),.38,.38,.38,0xffc964,10,0,0,.9)
@@ -167,7 +174,7 @@ export class Game {
     const path=trip.path
     const x=path.map(X),z=path.map(Z)
     const cx=(Math.max(...x)+Math.min(...x))*.5,cz=(Math.max(...z)+Math.min(...z))*.5
-    this.cam.target=[cx,cz,Math.max(11,Math.max(...x)-Math.min(...x),1.52*(Math.max(...z)-Math.min(...z))),0,1.41]
+    this.cam.target=[cx,cz,Math.max(11,Math.max(...x)-Math.min(...x),1.85*(Math.max(...z)-Math.min(...z))),0,1.41]
     this.guides()
   }
   edit(plan){
@@ -175,6 +182,7 @@ export class Game {
     if(this.city.build(plan)){
       this.motion.reset(this.city)
       this.redraw(true)
+      this.sound.chime(plan.type==='clear')
       this.ui.refresh()
       this.ui.toast((plan.type==='clear'?'Cleared':catalog[plan.type][0])+'  ·  −$'+plan.cost.toLocaleString('en-US'))
     }else this.ui.toast(plan.error)
@@ -272,11 +280,11 @@ export class Game {
         if(this.speed)this.motion.advance(dt*Math.sqrt(this.speed))
       }
       this.cam.update(innerWidth/innerHeight,dt)
-      this.cam.dark=this.view.night
+      this.cam.dark=this.view.day<.6
       this.cursor()
       this.view.set('moving',this.motion.batch(this.cam,this.timer/2.4),true)
-      this.view.render(this.cam,this.motion.time,dt,this.layer)
-      if(now-lastUI>90){ui.map();lastUI=now}
+      this.view.render(this.cam,this.motion.time,dt,this.layer,c.day+this.timer/2.4)
+      if(now-lastUI>90){ui.map();this.sound.mix(this);lastUI=now}
       requestAnimationFrame(frame)
     }
     requestAnimationFrame(frame)
