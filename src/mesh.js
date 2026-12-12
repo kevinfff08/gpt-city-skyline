@@ -59,15 +59,15 @@ export function shape(name){
 export function altitude(x,z){
   const bd=Math.max(-x,-z,x-N+1,z-N+1,0)
   const shore=bank(x,z)
-  const hills=clamp((bd-1)/26)*(6+5*Math.sin(x*.113+z*.15)+4*Math.sin(x*.31-z*.099)+2*Math.cos(x*.68+z*.42)+Math.min(bd*.21,17)+3*Math.cos(x*.048-z*.08))
-  return -.02+Math.max(0,hills)*clamp(shore/10)+clamp((shore-.1)*.49,-.65,0)
+  const hills=clamp((bd-1)/53)**1.9*(4+3.7*Math.sin(x*.073+z*.066)+1.9*Math.sin(x*.15-z*.067)+1.1*Math.cos(x*.29+z*.21)+Math.min(bd*.145,21)+4.1*Math.cos(x*.029-z*.04)+.38*Math.cos(x*.63+z*.46))
+  return -.02+Math.max(0,hills)*clamp(shore/36)*clamp((173-Math.abs(x-53))/58)*.64+clamp((shore-.1)*.49,-.65,0)
 }
 export function terrain(){
   const m=[]
   const axis=[]
   for(let x=-202;x<308;){
     axis.push(x)
-    x+=x< -16||x>122?2:x<0||x>106?1:.5
+    x+=x< -16||x>122?1.5:x<0||x>106?1:.5
   }
   const point=(x,z)=>[x,altitude(x,z),z]
   for(let i=1;i<axis.length;i++)for(let j=1;j<axis.length;j++){

@@ -17,7 +17,7 @@ export function sunMatrix(sun,x,z,radius) {
 }
 export class Camera {
   constructor(mode) {
-    this.target=mode==='metro'?[51,58,36,-.39,.48]:[53,52,24,-.25,.84]
+    this.target=mode==='metro'?[51,58,31,-.737,.263]:[53,52,24,-.25,.84]
     this.state=[...this.target]
     this.update(1.7,1)
   }

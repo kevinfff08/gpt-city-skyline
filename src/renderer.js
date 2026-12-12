@@ -66,7 +66,7 @@ export class Renderer {
     this.shadow=target(gl,3072,3072,true)
     this.models={}
     this.batches={}
-    this.night=0;this.day=1;this.quality=1
+    this.night=0;this.day=1;this.quality=1.48
     for(const name of ['box','leaf','round','roof','cone','terrain']){
       const a=name==='terrain'?terrain():shape(name)
       const buf=gl.createBuffer()
@@ -120,7 +120,7 @@ export class Renderer {
   }
   render(cam,time,dt,overlay){
     const gl=this.gl
-    const scale=Math.min(1.55,Math.max(1,devicePixelRatio)*this.quality,Math.sqrt(3200000/(innerWidth*innerHeight)))
+    const scale=Math.min(1.55,Math.max(1,devicePixelRatio)*this.quality,Math.sqrt(4300000/(innerWidth*innerHeight)))
     const w=Math.round(innerWidth*scale),h=Math.round(innerHeight*scale)
     if(!this.frame||this.canvas.width!==w||this.canvas.height!==h){
       this.canvas.width=w;this.canvas.height=h
@@ -130,7 +130,7 @@ export class Renderer {
     this.day+=(1-this.night-this.day)*Math.min(1,dt*2.9)
     const bind=(i,t)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t)}
     const [x,z,d]=cam.state
-    const sun=norm([-.8,.95,.48])
+    const sun=norm([-1,.92,.24])
     const radius=clamp(d*1.2,15,110)
     const lightVP=sunMatrix(sun,x,z,radius)
     const common={eye:cam.eye,sun,day:this.day,time,lightVP,mirror:1,shade:0,overlay:overlay?1:0,resolution:[w,h]}

@@ -49,7 +49,7 @@ float fbm(vec2 p) {
 vec3 sky(vec3 dir) {
   float v=clamp(dir.y,0.,1.);
   float s=max(dot(dir,sun),0.);
-  vec3 horizon=mix(vec3(.095,.153,.245),vec3(.858,.922,.972),day);
+  vec3 horizon=mix(vec3(.095,.153,.245),vec3(.821,.902,.961),day);
   vec3 blue=mix(vec3(.012,.033,.089),vec3(.235,.575,.867),day);
   vec3 c=mix(horizon,blue,smoothstep(0.,1.,pow(v,.52)));
   c+=day*vec3(1.,.84,.59)*(.19*pow(s,8.)+.35*pow(s,140.)+1.5*pow(s,1800.));
@@ -120,8 +120,8 @@ void main(){
     vec3 r=reflect(view,wn);
     vec2 p=gl_FragCoord.xy/resolution;
     vec3 mir=texture(mirror,clamp(p+wn.xz*vec2(.12,.24)*clamp(28./d,.2,1.),.002,.998)).rgb;
-    float fres=.21+.62*pow(1.-max(.0,-dot(view,wn)),3.);
-    vec3 sea=mix(vec3(.018,.08,.14),vec3(.052,.34,.405),day)*(.66+.34*vis+.3*wave+.15*ripple);
+    float fres=.33+.56*pow(1.-max(.0,-dot(view,wn)),3.);
+    vec3 sea=mix(vec3(.018,.08,.14),vec3(.06,.385,.43),day)*(.66+.34*vis+.3*wave+.15*ripple);
     vec3 water=mix(sea,mir,fres);
     water+=day*vis*vec3(1.,.94,.82)*(.75*pow(max(0.,dot(r,sun)),120.)+.14*pow(max(0.,dot(r,sun)),16.));
     frag=vec4(mix(water,sky(view),smoothstep(36.,195.,d)*.9),1.);
@@ -131,9 +131,9 @@ void main(){
     vec2 p=world.xz;
     float t=fbm(p*.27);
     float grass=noise(p*19.);
-    albedo=mix(vec3(.233,.39,.184),vec3(.65,.705,.37),t)*(.88+.22*grass);
+    albedo=mix(vec3(.24,.425,.245),vec3(.634,.688,.405),t)*(.88+.22*grass);
     albedo=mix(albedo,vec3(.74,.71,.55),smoothstep(.04,.18,-world.y));
-    if(world.y>.1)albedo=mix(albedo,vec3(.145,.315,.232)*(.6+.75*t),smoothstep(.1,4.,world.y));
+    if(world.y>.1)albedo=mix(albedo,vec3(.147,.303,.25)*(.6+.75*t),smoothstep(.05,2.6,world.y));
     if(m==4.)albedo*=base;
   }
   if(m==5.||m==12.) {
@@ -154,8 +154,8 @@ void main(){
     float win=panes.x*panes.y;
     float band=m==2.?step(.85,fract(st.y*.25))*.10:0.;
     albedo*=1.-band;
-    vec3 glazing=mix(vec3(.084,.169,.22),vec3(.39,.54,.61),clamp(.18+rand*.44+reflection.y*.82+world.y*.04,0.,1.));
-    glazing*=.86+.16*hash(vec2(id.y,seed));
+    vec3 glazing=mix(vec3(.081,.143,.20),vec3(.535,.665,.733),clamp(.21+rand*.42+reflection.y*.53+world.y*.079,0.,1.));
+    glazing*=.82+.26*hash(vec2(id.y,seed));
     if(m==2.)glazing=mix(glazing,base,.24);
     albedo=mix(albedo,glazing,win);
     glass=win*(m==2.?.93:.53);
@@ -164,18 +164,26 @@ void main(){
   }
   if(m==11.)glass=.7;
   if(m==7.)emission=base*(.24+1.3*(1.-day));
-  vec3 ambient=mix(vec3(.17,.245,.39),vec3(.60,.69,.83),day)*(.84+.16*n.y);
-  vec3 lit=albedo*(ambient+diffuse*mix(vec3(.18,.27,.48),vec3(.65,.556,.421),day));
+  vec3 ambient=mix(vec3(.17,.245,.39),vec3(.49,.601,.76),day)*(.86+.14*n.y);
+  vec3 lit=albedo*(ambient+diffuse*mix(vec3(.18,.27,.48),vec3(.85,.725,.525),day));
   if(glass>.01){
     float fres=pow(1.-abs(dot(n,view)),3.);
-    vec3 env=mix(vec3(.06,.15,.195)*(.25+.75*day),sky(reflection),smoothstep(-.48,.26,reflection.y));
+    vec3 env=mix(vec3(.10,.20,.253)*(.25+.75*day),sky(reflection),smoothstep(-.48,.26,reflection.y));
     lit=mix(lit,env,glass*(.27+.49*fres));
     lit+=glass*vis*day*vec3(1.,.84,.62)*pow(max(dot(reflection,sun),0.),48.);
   }
+  if(n.y>.99&&m<4.&&world.y>.09){
+    lit*=.79+.062*noise(world.xz*19.);
+  }
+  if(m==5.){
+    vec2 rel=fract(world.xz+.5)-.5;
+    float lamp=exp(-dot(rel,rel)*5.2);
+    lit+=(1.-day)*(.25+.75*lamp)*vec3(.44,.246,.076);
+  }
   lit+=emission;
   if(overlay>.5)lit=mix(lit,vec3(dot(lit,vec3(.27,.57,.16)))*vec3(.65,.78,.89),.73);
-  float fog=1.-exp(-.000036*d*d);
-  lit=mix(lit,sky(view),min(.985,fog));
+  float fog=1.-exp(-.000061*d*d);
+  lit=mix(lit,mix(sky(view),vec3(.53,.735,.85)*(.22+.78*day),.33*smoothstep(48.,95.,d)*(1.-smoothstep(135.,195.,d))),min(.999,fog));
   frag=vec4(lit,1.);
 }`
 
@@ -206,8 +214,8 @@ void main(){
     occ+=smoothstep(.025,.18,a)*(1.-smoothstep(.25,1.75,a))*.65+smoothstep(.012,.07,b)*(1.-smoothstep(.1,.66,b))*.35;
     glow+=max(vec3(0.),texture(frame,uv+dir*3.).rgb-.78);
   }
-  c*=1.-occ*.036;
-  c+=glow*.049;
+  c*=1.-occ*.044;
+  c+=glow*.073;
   c=mix(vec3(dot(c,vec3(.23,.67,.10))),c,1.12);
   c=(c-.45)*1.062+.46;
   c*=1.-.23*dot(uv-.5,uv-.5);

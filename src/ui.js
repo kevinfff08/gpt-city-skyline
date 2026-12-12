@@ -12,7 +12,7 @@ const net=x=>(x>=0?'+':'')+cash(x)
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const actions={
  roads:['Roads','street','avenue'], zones:['Zoning',...zones], utilities:['Utilities','wind','power','water'],
- services:['Services','school','hospital','fire','police'],parks:['Parks','park'],transit:['Transit','bus'],clear:['Demolish','clear']
+ services:['Services','school','hospital','fire','police'],parks:['Parks & landmarks','park','spire','wheel','marina'],transit:['Transit','bus'],clear:['Demolish','clear']
 }
 const layers={zones:'Land use',traffic:'Traffic',power:'Electricity',water:'Water',value:'Desirability',pollution:'Air quality',school:'Education',hospital:'Health',police:'Safety',fire:'Fire cover',park:'Recreation',bus:'Transit'}
 const speed=[0,1,3,8]
@@ -69,7 +69,7 @@ export class UI {
         <div id="dock" class="glass group">
           ${button('inspect',icon('inspect',24)+'<span>Inspect</span>','Inspect and pan · Esc','tool')}
           <i class="divider"></i>
-          ${Object.entries(actions).map(([k,[name]])=>button('cat-'+k,illustration(k)+'<span>'+name+'</span>',name+(k==='roads'?' · T':k==='zones'?' · Z':k==='clear'?' · X':''),'tool')).join('')}
+          ${Object.entries(actions).map(([k,[name]])=>button('cat-'+k,illustration(k)+'<span>'+(k==='parks'?'Parks':name)+'</span>',name+(k==='roads'?' · T':k==='zones'?' · Z':k==='clear'?' · X':''),'tool')).join('')}
           <i class="divider"></i>
           ${button('undo',icon('undo',23)+'<span>Undo</span>','Undo construction · Ctrl+Z','tool')}
         </div>
@@ -184,7 +184,7 @@ export class UI {
       body=line('Daily balance',net(s.net),arrowColor(s.net))+line('Revenue',cash(s.revenue))+line('Expenditure',cash(s.expenses))+
         heading('Tax rates')+sliders(g,'tax',{housing:'Residential',business:'Business',industry:'Industrial'})+
         heading('Funding')+sliders(g,'budgets',{utilities:'Utilities',services:'Services',transport:'Transport'})+
-        heading('Daily accounts')+line('Residential tax',cash(s.tax.housing))+line('Business & industry',cash(s.tax.business+s.tax.industry))+line('Fares',cash(s.fares))+
+        heading('Daily accounts')+line('Residential tax',cash(s.tax.housing))+line('Business & industry',cash(s.tax.business+s.tax.industry))+line('Fares',cash(s.fares))+line('Admission fees',cash(s.admission))+
         line('Roads & transit',cash(-s.upkeep.transport))+line('Utilities',cash(-s.upkeep.utilities))+line('Public services',cash(-s.upkeep.services))+line('Policies & debt',cash(-s.extras-s.repayment))+
         heading('Policies')+['clean','fares'].map((k,j)=>button('policy-'+k,(j?'Free transit':'Clean industry')+'<b>'+(c.policy[k]?'On':'Off')+'</b>','','toggle '+(c.policy[k]?'chosen':''))).join('')+
         message('Clean industry cuts emissions by 45%. Free transit attracts more riders. Both policies cost money.')+
@@ -192,7 +192,7 @@ export class UI {
     }
     if(this.panel==='stats'){
       title='City statistics'
-      body=line('Population',num(s.pop))+line('Filled jobs',num(s.workers))+line('Active positions',num(s.jobs))+line('Unemployment',pct(s.unemployment))+line('Daily transit riders',num(s.riders))+
+      body=line('Population',num(s.pop))+line('Filled jobs',num(s.workers))+line('Active positions',num(s.jobs))+line('Unemployment',pct(s.unemployment))+line('Daily transit riders',num(s.riders))+line('Daily visitors',num(s.visitors))+
         heading('Quality of life')+bar('Happiness',s.happiness)+bar('School access',s.education)+bar('Traffic flow',s.traffic)+
         heading('Utilities used')+line('Power',num(s.electric)+' / '+num(s.power))+line('Water',num(s.waterUse)+' / '+num(s.water))+
         heading('Development demand')+zones.map(t=>bar(catalog[t][0],s.demand[t],colors[t])).join('')+
@@ -232,6 +232,7 @@ export class UI {
             else if(!t.level)body+=message('Construction depends on demand, local jobs and workers.')
             body+=heading('Neighborhood')+bar('Clean air',1-n.pollution[i])+Object.keys(n.cover).map(k=>bar(layers[k],n.cover[k][i])).join('')
           }else body+=message(catalog[t.type][3])+line('Base upkeep',cash(catalog[t.type][2])+' / day')
+          if(t.visitors!=null)body+=line('Daily visitors',num(t.visitors))+line('Ticket revenue',cash(t.income))
           body+=heading('Network')+line('Road access',group?'Connected':'Isolated',group?'good':'bad')+bar('Power',group?.p??0)+bar('Water',group?.w??0)
         }
         body+=row('delete','close','Demolish','Cost $10')
@@ -369,7 +370,7 @@ export class UI {
       case 'focus':g.cam.target[0]=X(g.selection);g.cam.target[1]=Z(g.selection);g.cam.target[2]=Math.max(7,c.heights[g.selection]*3);return
       case 'delete':case 'upgrade':g.edit(c.plan(a==='delete'?'clear':'avenue',g.selection));this.cancel();return
       case 'undo':g.undo();return
-      case 'home':g.cam.target=g.city.mode==='metro'?[51,58,36,-.39,.48]:[53,52,24,-.25,.84];return
+      case 'home':g.cam.target=g.city.mode==='metro'?[51,58,31,-.737,.263]:[53,52,24,-.25,.84];return
       case 'north':g.cam.target[3]=0;return
       case 'in':g.cam.zoom(-.32);return
       case 'out':g.cam.zoom(.32);return

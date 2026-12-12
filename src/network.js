@@ -1,4 +1,4 @@
-import { N, COUNT, X, Z, frontage, neighbors, isRoad, zones, coverage, water, clamp, hash } from './world.js'
+import { N, COUNT, X, Z, frontage, neighbors, isRoad, zones, landmarks, coverage, water, clamp, hash } from './world.js'
 
 class MinHeap {
   a=[]
@@ -56,7 +56,7 @@ export class Network {
       if(this.component[start]>=0)continue
       let id=this.groups.length
       const q=[start]
-      this.groups.push({stops:[],homes:[],workplaces:[],mills:[],shops:[],ports:[]})
+      this.groups.push({attractions:[],stops:[],homes:[],workplaces:[],mills:[],shops:[],ports:[]})
       this.component[start]=id
       for(let k=0;k<q.length;k++){
         const i=q[k]
@@ -71,6 +71,7 @@ export class Network {
       if(!g)continue
       const t=tiles[i]
       if(t.type==='bus')g.stops.push(i)
+      if(landmarks.includes(t.type))g.attractions.push(i)
       if(zones.includes(t.type)){
         if(['home','flat'].includes(t.type)) g.homes.push(i)
         else g.workplaces.push(i)
@@ -174,12 +175,18 @@ export class Network {
         if(j!=null)add(this.access[i],j,'truck',this.city.tiles[i].people*1.45)
       }
       if(g.stops.length>=2) for(let k=1;k<g.stops.length;k++)add(this.access[g.stops[k-1]],this.access[g.stops[k]],'bus',12)
+      for(const i of g.attractions){
+        const visitors=this.city.tiles[i].visitors||0
+        if(!visitors)continue
+        const doors=g.ports.length?g.ports:homes.slice(0,3).map(j=>this.access[j])
+        for(const j of doors)add(j,this.access[i],'car',visitors*.32/doors.length)
+      }
       g.riders=Math.round(riders*.56)
     }
     let slow=0,total=0
     for(const i of this.roads){
       const cap=(this.city.tiles[i].type==='avenue'?4200:1650)*this.city.budgets.transport
-      this.load[i]=clamp(flow[i]/cap,0,1.45)
+      this.load[i]=this.load[i]*(this.trips?.length?.44:0)+clamp(flow[i]/cap,0,1.45)*(this.trips?.length?.56:1)
       slow+=flow[i]*clamp(this.load[i]**2*.62)
       total+=flow[i]
     }

@@ -1,4 +1,4 @@
-import { N,COUNT,X,Z,key,hash,water,random,clamp,metropolis,footprint,catalog,zones,roads,civic,isRoad,capacity,residential } from './world.js'
+import { N,COUNT,X,Z,key,bank,landmarks,hash,water,random,clamp,metropolis,footprint,catalog,zones,roads,civic,isRoad,capacity,residential } from './world.js'
 import { Network } from './network.js'
 
 
@@ -55,7 +55,9 @@ export class City {
       cost+=line?(c-(old?80:0))*(wet?5:1):c
       items.push(i)
     }
-    if(!items.length)error=skipped.length?'Occupied land or water':'No changes'
+    if(type==='marina' && bank(X(b),Z(b))>2.5)error='Choose a riverbank site'
+    else if(landmarks.includes(type)&&this.net.props.some(i=>this.tiles[i].type===type&&Math.hypot(X(i)-X(b),Z(i)-Z(b))<6))error='Too close to another attraction'
+    else if(!items.length)error=skipped.length?'Occupied land or water':'No changes'
     else if(cost>this.money&&type!=='clear')error='Insufficient funds'
     else if(line&&skipped.length)error='Clear buildings along the road first'
     return {type,items,cost,error,skipped}
@@ -87,7 +89,7 @@ export class City {
   }
   assess(){
     const net=this.net,tiles=this.tiles, s=this.stats={
-      pop:0,jobs:0,workers:0,revenue:0,expenses:0,power:0,water:0,electric:0,waterUse:0,
+      visitors:0,admission:0,pop:0,jobs:0,workers:0,revenue:0,expenses:0,power:0,water:0,electric:0,waterUse:0,
       upkeep:{transport:0,services:0,utilities:0},tax:{housing:0,business:0,industry:0},
       happiness:0,riders:0,education:0,traffic:net.traffic,occupied:zeroes(),supply:zeroes(),demand:zeroes()
     }
@@ -158,7 +160,18 @@ export class City {
     }
     for(const k in s.tax){s.tax[k]=Math.round(s.tax[k]);s.revenue+=s.tax[k]}
     s.fares=this.policy.fares?0:Math.round(s.riders*.045)
-    s.revenue+=s.fares
+    for(const i of net.props){
+      const t=tiles[i]
+      if(!landmarks.includes(t.type))continue
+      const g=net.group(i)
+      const waterfront=bank(X(i),Z(i))<4
+      const attraction=t.type==='spire'?660:t.type==='wheel'?(waterfront?320:220):350
+      const reach=g?(g.ports.length?1:.36)*clamp(g.retail/600)*clamp(g.pop/4200)*Math.min(g.p,g.w):0
+      t.visitors=Math.floor(attraction*reach*clamp(.36+.5*net.traffic+.2*net.cover.bus[i]+.12*net.cover.police[i]))
+      t.income=Math.floor(t.visitors*.51)
+      s.visitors+=t.visitors;s.admission+=t.income
+    }
+    s.revenue+=s.fares+s.admission
     s.extras=Math.round((this.policy.clean?s.occupied.mill*.09:0)+(this.policy.fares?s.riders*.025:0))
     s.repayment=Math.min(this.debt,200)
     s.expenses+=s.extras+s.repayment

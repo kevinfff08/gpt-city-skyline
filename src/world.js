@@ -37,17 +37,21 @@ export const catalog = {
  fire:['Fire station',2700,42,'Protects property and lowers industrial losses.'],
  police:['Police',2800,46,'Reduces crime and boosts retail productivity.'],
  park:['City park',850,12,'Raises local land value and happiness.'],
+ spire:['Sky tower',23500,152,'Observation decks draw visitors. Connect to the map edge and provide power, water and local shopping.'],
+ wheel:['Wheel',8200,65,'A moving observation wheel. Earn admission revenue from tourists. Stronger appeal by the river.'],
+ marina:['Marina',11500,80,'A waterfront yacht harbor. Place on the riverbank near a road. Docks attract visitors.'],
  bus:['Bus stop',450,16,'Build two or more on the same network. Routes connect stops in build order.'],
  clear:['Demolish',10,0,'Remove roads, buildings and zones. Drag to clear an area.'],
 }
 export const zones = ['home','flat','shop','office','mill']
+export const landmarks = ['spire','wheel','marina']
 export const roads = ['street','avenue']
-export const civic = ['power','wind','water','school','hospital','fire','police','park','bus']
+export const civic = ['power','wind','water','school','hospital','fire','police','park','bus','spire','wheel','marina']
 export const coverage = {school:17,hospital:21,fire:20,police:20,park:10,bus:9}
 export const colors = {
  home:'#8bd776',flat:'#32bf91',shop:'#55b6ff',office:'#bb9bf8',mill:'#f6ba54',
  street:'#a6bfce',avenue:'#a6bfce',power:'#fac554',wind:'#7ee2dc',water:'#45baff',
- school:'#edae63',hospital:'#ff8287',fire:'#ff8056',police:'#6ea3ff',park:'#84dd87',bus:'#66dded',clear:'#ff9662'
+ school:'#edae63',hospital:'#ff8287',fire:'#ff8056',police:'#6ea3ff',park:'#84dd87',bus:'#66dded',spire:'#ffca75',wheel:'#eeb5cd',marina:'#58d7fa',clear:'#ff9662'
 }
 export const isRoad = t => t?.type==='street'||t?.type==='avenue'
 export const residential = t => t==='home'||t==='flat'
@@ -89,10 +93,12 @@ export function metropolis(tiles,place) {
   }
   for(let z=14;z<=69;z+=5) {
     const start=z<24?37:z<34?22:7
-    road(start,z,104-start,z,[24,39,54].includes(z))
+    const cutoff=x=>channel(x)-width(x)-2.45
+    for(let x=start;x<=104-start;x++)if(z<=cutoff(x))road(x,z,x,z,[24,39,54].includes(z))
   }
   for(let x=12;x<94;x+=5) road(x,Math.ceil(channel(x)+width(x)+.45),x, x>=32&&x<=72?99:89,x===37||x===67)
-  for(let z=69;z<=99;z+=5) road(z>89?32:12,z,z>89?72:92,z,z===84)
+  for(let z=69;z<=99;z+=5)for(let x=z>89?32:12;x<=(z>89?72:92);x++)
+    if(z>=channel(x)+width(x)+2.4)road(x,z,x,z,z===84)
   for(const x of [22,42,72,92]) road(x,39,x,89,true,true)
   // Shore roads step along the contour.
   for(const s of [-1,1]){
@@ -111,6 +117,12 @@ export function metropolis(tiles,place) {
   function near(x,z,type) {
     for(let r=0;r<10;r++)for(let u=x-r;u<=x+r;u++)for(let v=z-r;v<=z+r;v++)
       if(inMap(u,v)&&free(u,v))return place(key(u,v),type,1)
+  }
+  near(56,59,'spire')
+  near(46,62,'wheel')
+  for(const x of [31,49,61,81]){
+    const z=Math.floor(channel(x)-width(x)-1.4)
+    if(free(x,z))place(key(x,z),'marina',1)
   }
   for(let x=14;x<=96;x+=16) for(let z=23;z<=95;z+=17){
     const v= z===74?84:z
@@ -135,8 +147,8 @@ export function metropolis(tiles,place) {
     const p=rng(), u=rng()
     const zone=(x<22&&z<62||x>=86&&z<52||x>80&&z>80)?(p<.84?'mill':'shop'):
       (d<7||d2<4)?(p<.73?'office':'flat'):
-      dense?(p<.19?'shop':p<.40?'office':'flat'):
-      (p<.12?'shop':p<(north?.4:.24)?'flat':'home')
+      dense?(p<.19?'shop':p<.46?'office':'flat'):
+      (p<.14?'shop':p<(north?.37:.22)?'flat':'home')
     if((x>=44&&x<=46&&z>=50&&z<=53)||(x>52&&x<57&&z>=56&&z<59)||rng()<.028) place(i,'park',1)
     else place(i,zone,d<5?4:dense? (u<.16?4:u<.55?3:2):u<.17?2:1)
   }

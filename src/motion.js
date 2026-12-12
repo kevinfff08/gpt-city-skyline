@@ -1,3 +1,4 @@
+import { observationWheel } from './harbor.js'
 import { Batch } from './mesh.js'
 import { X,Z,N,clamp,hash,channel,width } from './world.js'
 import { roadHeight,roadY } from './urban.js'
@@ -12,6 +13,7 @@ export class Motion {
   constructor(city){this.reset(city)}
   reset(city) {
     this.city=city
+    this.wheels=city.net.props.filter(i=>city.tiles[i].type==='wheel')
     this.wind=city.net.props.filter(i=>city.tiles[i].type==='wind')
     this.cars=[]
     this.trips=null
@@ -103,6 +105,7 @@ export class Motion {
         m.box(x,y+.053,z,.014,.015,.014,0xd0a98c)
       }
     }
+    for(const i of this.wheels)observationWheel(m,X(i),Z(i),time)
     for(const i of this.wind)for(let k=0;k<3;k++){
       const a=time*1.17+2.094395*k
       m.bar(X(i),1.52,Z(i)+.11,X(i)+.635*Math.cos(a),1.52+.635*Math.sin(a),Z(i)+.11,.044,0xe9e9e3)
@@ -110,7 +113,7 @@ export class Motion {
     // Small craft keep to separate parts of the channel under the spans.
     if(city.stats.pop>500)for(let k=0;k<10;k++){
       const x=cycle(k*18.82+time*(k%2?.27:-.19),140)-17
-      const factor=(hash(k*18+71)*.58+.09)*(k%2?1:-1)
+      const factor=(hash(k*18+71)*.32+.08)*(k%2?1:-1)
       const river=x=>channel(x)+width(x)*factor
       const z=river(x),a=Math.atan(river(x+.5)-river(x-.5))+(k%2?0:Math.PI)
       const l= k%3===0?1.18:.61

@@ -1,4 +1,5 @@
 import { N,X,Z,COUNT,bank,channel,width,water,random,hash,clamp,zones,isRoad,colors,neighbors,capacity } from './world.js'
+import { promenade,attraction } from './harbor.js'
 import {Batch,tint,altitude} from './mesh.js'
 
 const asphalt=0x53585d, pavement=0xb1b1a7
@@ -23,13 +24,13 @@ export function vegetation(city){
     const inside=x>=0&&x<N&&z>=0&&z<N,i=x+z*N
     if(inside&&city.tiles[i]||bank(x,z)<.3)continue
     const density=.48+.23*Math.cos(x*.31-z*.45)+.19*Math.cos(z*.8+x*.55)+.20*Math.sin(x*1.41+z*.31)
-    const count=inside?Math.floor(density*4+hash(i)):Math.floor(density*1.55)
+    const count=inside?Math.floor(density*4+hash(i)):Math.floor(density*2.9)
     for(let j=0;j<count;j++){
       const u=x+r()*.81-.4,v=z+r()*.81-.4,h=(inside?.26:.62)+r()*(inside?.35:.76)
       const y=altitude(u,v)
       if(y<-.04)continue
-      if(!inside||r()<.23)m.cone(u,y+h*.36,v,h*.51,h*1.14,h*.51,pick(treeColors,r),6)
-      else tree(m,u,y-.05,v,h,r)
+      if(!inside||r()<.23)m.cone(u,y+h*.33-.052,v,h*.59,h*1.09,h*.59,pick(treeColors,r),6)
+      else tree(m,u,y-.052,v,h,r,true)
     }
   }
   return m
@@ -147,7 +148,7 @@ function tower(m,f,x,z,r,type,level){
   for(let k=0;k<levels;k++){
     const sy=base+(h-base)*k/levels,H=(h-base)/levels
     body(sy,H,w,d,colour)
-    body(sy+H,.033,w+.031,d+.031,office?0xbac6c7:0xebe9e4,0)
+    body(sy+H,.033,w+.031,d+.031,office?0x81929d:pick([0xada499,0xd2cfc5,0xb8c3ce,0x9a9995],r),0)
     if(style===0||style===4||style===6){
       for(const s of [-1,1])for(const t of [-1,1]){
         f.box(x+s*w*.48,sy+H*.5,z+t*d*.48,.046,H+.06,.046,style===0?wall:0xe4e2d9)
@@ -178,6 +179,7 @@ function tower(m,f,x,z,r,type,level){
   return Math.max(h+.11,base)
 }
 function facility(m,f,x,z,r,type){
+  if(['marina','wheel','spire'].includes(type))return attraction(m,x,z,type)
   if(type==='wind'){
     m.cone(x,.77,z,.109,1.59,.109,0xe8e9dd)
     m.box(x,1.52,z,.14,.11,.19,0xf2f4f0)
@@ -240,6 +242,7 @@ export function buildings(city){
   const heights=city.heights=new Float32Array(COUNT)
   for(const i of city.net.roads)road(m,f,city,i,random(i*73))
   crossings(m,city)
+  promenade(m,city)
   for(const i of city.net.props){
     const x=X(i),z=Z(i),t=city.tiles[i],r=random(i*373+29)
     const green=['park','home','wind'].includes(t.type)
